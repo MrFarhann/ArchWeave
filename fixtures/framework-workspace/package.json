@@ -1,0 +1,8 @@
+{
+  "name": "framework-workspace-fixture",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}

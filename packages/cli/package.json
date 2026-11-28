@@ -1,0 +1,21 @@
+{
+  "name": "@archweave/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "archweave": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@archweave/core": "workspace:*",
+    "commander": "^14.0.0",
+    "@archweave/language-adapters": "workspace:*",
+    "@archweave/framework-adapters": "workspace:*"
+  }
+}

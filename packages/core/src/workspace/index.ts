@@ -1,0 +1,256 @@
+import { lstat, readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import picomatch from 'picomatch';
+import { parse as parseYaml } from 'yaml';
+
+export type DependencySection =
+  | 'dependencies'
+  | 'devDependencies'
+  | 'optionalDependencies'
+  | 'peerDependencies';
+
+/** A declared dependency whose name identifies exactly one workspace package. */
+export interface WorkspaceDependency {
+  name: string;
+  specifier: string;
+  section: DependencySection;
+  targetPath: string;
+  /** A name match is only a candidate: the package manager may resolve elsewhere. */
+  evidence: 'explicit-workspace' | 'explicit-path' | 'name-match';
+}
+
+export interface WorkspacePackage {
+  /** Absolute path on the local filesystem. */
+  path: string;
+  /** Slash-separated path relative to the workspace root; '.' denotes the root. */
+  relativePath: string;
+  name?: string;
+  version?: string;
+  manifest: Record<string, unknown>;
+  internalDependencies: WorkspaceDependency[];
+}
+
+export interface Workspace {
+  root: string;
+  packages: WorkspacePackage[];
+  warnings: string[];
+}
+
+const sections: DependencySection[] = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies',
+];
+const ignoredDirectories = new Set([
+  'node_modules',
+  '.git',
+  '.hg',
+  '.svn',
+  '.next',
+  '.nuxt',
+  'dist',
+  'build',
+  'coverage',
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+async function readOptional(file: string): Promise<string | undefined> {
+  try {
+    if ((await lstat(file)).isSymbolicLink()) {
+      throw new Error(
+        `Refusing to read symlinked workspace configuration: ${file}`,
+      );
+    }
+    return await readFile(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+async function readManifest(
+  directory: string,
+): Promise<Record<string, unknown> | undefined> {
+  const file = path.join(directory, 'package.json');
+  const contents = await readOptional(file);
+  if (contents === undefined) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(contents);
+  } catch (error) {
+    throw new Error(
+      `Invalid package manifest ${file}: ${(error as Error).message}`,
+    );
+  }
+  if (!isRecord(value))
+    throw new Error(`Package manifest must be an object: ${file}`);
+  return value;
+}
+
+function packageJsonPatterns(
+  manifest: Record<string, unknown> | undefined,
+): string[] {
+  const workspaces = manifest?.workspaces;
+  const patterns = Array.isArray(workspaces)
+    ? workspaces
+    : isRecord(workspaces)
+      ? workspaces.packages
+      : undefined;
+  if (patterns === undefined) return [];
+  if (
+    !Array.isArray(patterns) ||
+    !patterns.every((item) => typeof item === 'string')
+  ) {
+    throw new Error(
+      'The package.json workspaces field must contain an array of patterns',
+    );
+  }
+  return patterns;
+}
+
+async function workspacePatterns(
+  root: string,
+  manifest: Record<string, unknown> | undefined,
+): Promise<string[]> {
+  const file = path.join(root, 'pnpm-workspace.yaml');
+  const contents = await readOptional(file);
+  if (contents === undefined) return packageJsonPatterns(manifest);
+  const config: unknown = parseYaml(contents);
+  if (config === null) return [];
+  if (!isRecord(config))
+    throw new Error(`Workspace configuration must be an object: ${file}`);
+  const patterns = config.packages;
+  if (patterns === undefined) return [];
+  if (
+    !Array.isArray(patterns) ||
+    !patterns.every((item) => typeof item === 'string')
+  ) {
+    throw new Error(`Workspace packages must be an array of patterns: ${file}`);
+  }
+  return patterns;
+}
+
+/** Discover package manifests without following symlinks or traversing installed dependencies. */
+async function findDirectories(root: string): Promise<string[]> {
+  const directories: string[] = [];
+  async function visit(relative: string): Promise<void> {
+    const entries = await readdir(path.join(root, relative), {
+      withFileTypes: true,
+    });
+    entries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+    for (const entry of entries) {
+      if (!entry.isDirectory() || ignoredDirectories.has(entry.name)) continue;
+      const next = relative ? `${relative}/${entry.name}` : entry.name;
+      directories.push(next);
+      await visit(next);
+    }
+  }
+  await visit('');
+  return directories;
+}
+
+/**
+ * Read workspace membership and declared internal dependency references.
+ * A reference records a manifest declaration, not proof of a resolved installation,
+ * import, or runtime relationship. Ambiguous duplicate names are left unresolved.
+ */
+export async function discoverWorkspace(
+  rootDirectory: string,
+): Promise<Workspace> {
+  const root = path.resolve(rootDirectory);
+  const rootManifest = await readManifest(root);
+  const patterns = await workspacePatterns(root, rootManifest);
+  const included = patterns
+    .filter((pattern) => !pattern.startsWith('!'))
+    .map((pattern) => picomatch(pattern.replace(/^\.\//, ''), { dot: true }));
+  const excluded = patterns
+    .filter((pattern) => pattern.startsWith('!'))
+    .map((pattern) =>
+      picomatch(pattern.slice(1).replace(/^\.\//, ''), { dot: true }),
+    );
+  const directories = patterns.length ? await findDirectories(root) : [];
+  const candidates = directories.filter(
+    (directory) =>
+      included.some((match) => match(directory)) &&
+      !excluded.some((match) => match(directory)),
+  );
+  const entries: WorkspacePackage[] = [];
+  const add = (relativePath: string, manifest: Record<string, unknown>) => {
+    entries.push({
+      path:
+        relativePath === '.'
+          ? root
+          : path.join(root, ...relativePath.split('/')),
+      relativePath,
+      name: typeof manifest.name === 'string' ? manifest.name : undefined,
+      version:
+        typeof manifest.version === 'string' ? manifest.version : undefined,
+      manifest,
+      internalDependencies: [],
+    });
+  };
+  if (rootManifest) add('.', rootManifest);
+  for (const directory of candidates) {
+    const manifest = await readManifest(
+      path.join(root, ...directory.split('/')),
+    );
+    if (manifest) add(directory, manifest);
+  }
+  const byName = new Map<string, WorkspacePackage[]>();
+  for (const entry of entries) {
+    if (entry.name)
+      byName.set(entry.name, [...(byName.get(entry.name) ?? []), entry]);
+  }
+  const warnings: string[] = [];
+  for (const [name, matches] of byName) {
+    if (matches.length > 1)
+      warnings.push(
+        `Duplicate workspace package name "${name}": ${matches.map((item) => item.relativePath).join(', ')}`,
+      );
+  }
+  for (const entry of entries) {
+    for (const section of sections) {
+      const dependencies = entry.manifest[section];
+      if (!isRecord(dependencies)) continue;
+      for (const [name, specifier] of Object.entries(dependencies).sort(
+        ([a], [b]) => a.localeCompare(b, 'en'),
+      )) {
+        const matches = byName.get(name);
+        if (typeof specifier !== 'string' || matches?.length !== 1) continue;
+        const target = matches[0];
+        if (!target || target === entry) continue;
+        // File/link protocols may explicitly point elsewhere despite a matching name.
+        if (/^(?:file|link):/.test(specifier)) {
+          const targetPath = path.resolve(
+            entry.path,
+            specifier.slice(specifier.indexOf(':') + 1),
+          );
+          if (targetPath !== target.path) continue;
+        }
+        // Registry aliases and git/HTTP dependencies do not imply a local package link.
+        if (
+          /^(?:npm:|https?:|git(?:\+|:)|github:|gitlab:|bitbucket:)/.test(
+            specifier,
+          )
+        )
+          continue;
+        entry.internalDependencies.push({
+          name,
+          specifier,
+          section,
+          targetPath: target.relativePath,
+          evidence: specifier.startsWith('workspace:')
+            ? 'explicit-workspace'
+            : /^(?:file|link):/.test(specifier)
+              ? 'explicit-path'
+              : 'name-match',
+        });
+      }
+    }
+  }
+  return { root, packages: entries, warnings };
+}

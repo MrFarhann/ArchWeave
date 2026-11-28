@@ -1,0 +1,12 @@
+{
+  "name": "customer",
+  "private": true,
+  "dependencies": {
+    "nuxt": "^3.0.0",
+    "vue": "^3.0.0",
+    "@example/shared-types": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}
