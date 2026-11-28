@@ -1,8 +1,10 @@
-import { realpathSync, statSync } from 'node:fs';
+import { lstatSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import type { AnalysisDiagnostic } from '../analysis-types.js';
-import type { SemanticModuleResolver } from '../analyzer.js';
+import type {
+  AnalysisDiagnostic,
+  SemanticModuleResolver,
+} from '../analysis-types.js';
 import { MAX_INPUT_BYTES, slash } from '../discovery/source-files.js';
 
 /** Compiler and configuration reads are constrained to real paths under the root. */
@@ -12,29 +14,48 @@ export function createCompilerContext(
   knownFiles: readonly string[],
   resolveSemanticModule?: SemanticModuleResolver,
 ) {
-  const allowed = (file: string): boolean => {
+  const knownSet = new Set(knownFiles);
+  const allowedCache = new Map<string, string | null>();
+  const fileExistsCache = new Map<string, boolean>();
+  const directoryExistsCache = new Map<string, boolean>();
+  const fileTextCache = new Map<string, string | undefined>();
+  const within = (candidate: string) => {
+    const relative = path.relative(root, candidate);
+    return (
+      relative === '' ||
+      (!relative.startsWith(`..${path.sep}`) &&
+        relative !== '..' &&
+        !path.isAbsolute(relative))
+    );
+  };
+  const sensitive = (candidate: string) =>
+    candidate
+      .split(path.sep)
+      .some((part) => part.toLowerCase().startsWith('.env'));
+  const resolveAllowed = (file: string): string | undefined => {
     const absolute = path.resolve(file);
-    const within = (candidate: string) => {
-      const relative = path.relative(root, candidate);
-      return (
-        relative === '' ||
-        (!relative.startsWith(`..${path.sep}`) &&
-          relative !== '..' &&
-          !path.isAbsolute(relative))
-      );
-    };
-    const sensitive = (candidate: string) =>
-      candidate
-        .split(path.sep)
-        .some((part) => part.toLowerCase().startsWith('.env'));
-    if (!within(absolute) || sensitive(absolute)) return false;
+    const cached = allowedCache.get(absolute);
+    if (cached !== undefined) return cached ?? undefined;
+    if (!within(absolute) || sensitive(absolute)) {
+      allowedCache.set(absolute, null);
+      return undefined;
+    }
+    const entry = lstatSync(absolute, { throwIfNoEntry: false });
+    if (!entry) {
+      allowedCache.set(absolute, null);
+      return undefined;
+    }
     try {
-      const actual = realpathSync(absolute);
-      return within(actual) && !sensitive(actual);
+      const actual = realpathSync.native(absolute);
+      const valid = within(actual) && !sensitive(actual) ? actual : null;
+      allowedCache.set(absolute, valid);
+      return valid ?? undefined;
     } catch {
-      return false;
+      allowedCache.set(absolute, null);
+      return undefined;
     }
   };
+  const allowed = (file: string): boolean => resolveAllowed(file) !== undefined;
   const reported = new Set<string>();
   const report = (file: string, message: string) => {
     const relative = slash(path.relative(root, file));
@@ -48,31 +69,58 @@ export function createCompilerContext(
       category: 'incomplete',
     });
   };
-  const fileExists = (file: string) => allowed(file) && ts.sys.fileExists(file);
+  const fileExists = (file: string): boolean => {
+    const absolute = path.resolve(file);
+    const cached = fileExistsCache.get(absolute);
+    if (cached !== undefined) return cached;
+    const result = allowed(absolute) && ts.sys.fileExists(absolute);
+    fileExistsCache.set(absolute, result);
+    return result;
+  };
   const readFile = (file: string): string | undefined => {
-    if (!allowed(file)) return undefined;
+    const absolute = path.resolve(file);
+    if (fileTextCache.has(absolute)) return fileTextCache.get(absolute);
+    const actual = resolveAllowed(absolute);
+    if (!actual) {
+      fileTextCache.set(absolute, undefined);
+      return undefined;
+    }
     try {
-      if (statSync(file).size > MAX_INPUT_BYTES) {
+      if (statSync(actual).size > MAX_INPUT_BYTES) {
         report(
-          file,
+          absolute,
           `Input exceeds ${MAX_INPUT_BYTES} byte limit; file skipped`,
         );
+        fileTextCache.set(absolute, undefined);
         return undefined;
       }
-      return ts.sys.readFile(file);
+      const text = ts.sys.readFile(actual);
+      fileTextCache.set(absolute, text);
+      return text;
     } catch (error) {
       report(
-        file,
+        absolute,
         `Could not read file: ${error instanceof Error ? error.message : String(error)}`,
       );
+      fileTextCache.set(absolute, undefined);
       return undefined;
     }
   };
-  const directoryExists = (directory: string) => {
-    if (!allowed(directory)) return false;
+  const directoryExists = (directory: string): boolean => {
+    const absolute = path.resolve(directory);
+    const cached = directoryExistsCache.get(absolute);
+    if (cached !== undefined) return cached;
+    const actual = resolveAllowed(absolute);
+    if (!actual) {
+      directoryExistsCache.set(absolute, false);
+      return false;
+    }
     try {
-      return statSync(directory).isDirectory();
+      const result = statSync(actual).isDirectory();
+      directoryExistsCache.set(absolute, result);
+      return result;
     } catch {
+      directoryExistsCache.set(absolute, false);
       return false;
     }
   };
@@ -82,7 +130,7 @@ export function createCompilerContext(
     directoryExists,
     getCurrentDirectory: () => root,
     getDirectories: () => [],
-    realpath: (file) => (allowed(file) ? realpathSync(file) : file),
+    realpath: (file) => resolveAllowed(file) ?? file,
   };
   const cache = new Map<string, ts.CompilerOptions>();
   const defaults: ts.CompilerOptions = {
@@ -190,7 +238,8 @@ export function createCompilerContext(
             redirectedReference,
           );
           if (
-            standard.resolvedModule ||
+            (standard.resolvedModule &&
+              !standard.resolvedModule.isExternalLibraryImport) ||
             !resolveSemanticModule ||
             !(
               ts.isImportDeclaration(literal.parent) ||
@@ -200,7 +249,7 @@ export function createCompilerContext(
             return standard;
           const from = slash(path.relative(root, containingFile));
           const target = resolveSemanticModule(from, literal.text, knownFiles);
-          if (!target || !knownFiles.includes(target)) return standard;
+          if (!target || !knownSet.has(target)) return standard;
           const absolute = path.join(root, target);
           if (!fileExists(absolute)) return standard;
           const extension = /\.tsx$/i.test(target)

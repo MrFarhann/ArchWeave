@@ -1,3 +1,4 @@
+import type { ArchitectureRule } from '../rules/types.js';
 import type {
   FrameworkAdapter,
   FrameworkDetection,
@@ -43,5 +44,15 @@ export class FrameworkAdapterRegistry {
       });
     }
     return selected;
+  }
+
+  /** Collect all framework-specific rules contributed by registered adapters. */
+  rules(): readonly ArchitectureRule[] {
+    const collected: ArchitectureRule[] = [];
+    for (const adapter of this.#adapters.values()) {
+      if (adapter.rules) collected.push(...adapter.rules);
+      if (adapter.createRules) collected.push(...adapter.createRules());
+    }
+    return collected;
   }
 }

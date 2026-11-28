@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "architecture": {
+    "preset": "feature-based"
+  },
+  "rules": {
+    "no-circular-dependencies": "error",
+    "no-cross-feature-imports": "error",
+    "enforce-public-api": "error",
+    "no-forbidden-imports": "error",
+    "no-layer-violations": "error"
+  }
+}

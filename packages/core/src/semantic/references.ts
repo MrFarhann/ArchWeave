@@ -75,7 +75,7 @@ export function collectReferences(
         })
         .sort(
           (a, b) =>
-            a.file.localeCompare(b.file) ||
+            a.file.localeCompare(b.file, 'en') ||
             a.line - b.line ||
             a.column - b.column,
         );

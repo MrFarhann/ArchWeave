@@ -1,3 +1,4 @@
+import { isBuiltin } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
 import type {
@@ -58,13 +59,15 @@ export function parseSource(input: {
     let target: string | null = null;
     let resolution: AnalysisEdge['resolution'] = 'unresolved';
     if (resolved) {
-      const relative = slash(
-        path.relative(root, path.resolve(resolved.resolvedFileName)),
-      );
+      const resolvedFile =
+        host.realpath?.(resolved.resolvedFileName) ?? resolved.resolvedFileName;
+      const relative = slash(path.relative(root, path.resolve(resolvedFile)));
       if (known.has(relative)) {
         target = relative;
         resolution = 'resolved';
       } else if (resolved.isExternalLibraryImport) resolution = 'external';
+    } else if (isBuiltin(value)) {
+      resolution = 'external';
     }
     edges.push({
       from: file,
@@ -118,9 +121,37 @@ export function parseSource(input: {
       else if (
         ts.isIdentifier(node.expression) &&
         node.expression.text === 'require' &&
-        !checker.getSymbolAtLocation(node.expression)?.declarations?.length
+        !(
+          checker
+            .getSymbolAtLocation(node.expression)
+            ?.declarations?.some((declaration) =>
+              known.has(
+                slash(
+                  path.relative(
+                    root,
+                    path.resolve(declaration.getSourceFile().fileName),
+                  ),
+                ),
+              ),
+            ) ?? false
+        )
       )
         addEdge(node.arguments[0], 'require');
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteralLike(node.moduleReference.expression)
+    ) {
+      addEdge(
+        node.moduleReference.expression,
+        node.isTypeOnly ? 'type-import' : 'require',
+      );
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteralLike(node.argument.literal)
+    ) {
+      addEdge(node.argument.literal, 'type-import');
     }
     const symbol = declarationSymbol(root, node, known);
     if (symbol) symbols.push(symbol);

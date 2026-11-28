@@ -1,34 +1,46 @@
 # ArchWeave
 
-ArchWeave is an early-preview architecture intelligence platform for full-stack JavaScript and TypeScript repositories. It is local-first and does not require an AI service, API key, or authentication. The goal is to help developers and coding agents understand dependencies, assess change impact, and protect architecture boundaries across workspaces.
+ArchWeave is a local-first architecture intelligence and enforcement platform for full-stack JavaScript and TypeScript repositories. It analyzes source code and workspace packages without executing analyzed project code, installing its dependencies, or requiring an external AI service or API key.
 
-## Current preview
+## Implemented functionality (Preview)
 
-The scanner discovers JavaScript and TypeScript source, parses imports and selected declarations, and uses the TypeScript compiler for partial module and semantic analysis. It reports unresolved imports and syntax diagnostics, identifies file cycles, discovers workspace packages, and composes detection adapters per package. The graph includes workspace packages, discovered files and symbols, and evidence-backed relationships. Explicit workspace declarations can resolve supported package exports to discovered source. `dependencies`, `dependents`, and `impact` query static file relationships with paths explaining results; they are not a complete runtime impact analysis.
+- **Static & semantic discovery**: Discovers JS/TS source, honors nested `.gitignore` and `.env*` / symlink containment rules, parses ES modules, CommonJS `require`, `import = require(...)`, `import('./x').Type` nodes, re-exports, symbols, and partial TypeScript checker references. Classifies Node.js built-in modules (`node:*` / built-in names) cleanly as external dependencies rather than false unresolved imports.
+- **Workspace & cross-package resolution**: Discovers pnpm and `package.json` workspaces, preserves manifest evidence vs name-only candidates, and resolves package `exports` (including conditional maps and fallback arrays), `main`/`module`/`types`, and `tsconfig.json` `outDir` -> `rootDir` source layouts.
+- **Directed dependency graph**: Deterministic SHA-256 node/edge IDs, shortest static paths, runtime vs type-only cycle detection, and bounded `dependencies`, `dependents`, and `impact` queries.
+- **Architecture model & presets**: Supports layers, features, domains, modules, public APIs, internal boundaries, workspace-wide policies, package-specific policies, and 9 configurable presets (`type-based`, `feature-based`, `domain-based`, `feature-sliced-design`, `atomic-design`, `layered`, `clean`, `hexagonal`, `custom`). Structural observation (`inspectArchitectureCandidates`) remains strictly separate from enforcement; conventions are never enforced without explicit configuration.
+- **Architecture rule engine**: 13 built-in rules (`no-circular-dependencies`, `no-forbidden-imports`, `no-cross-feature-imports`, `no-cross-domain-imports`, `no-layer-violations`, `enforce-public-api`, `no-deep-imports`, `no-unresolved-imports`, `file-naming-convention`, `directory-naming-convention`, `max-module-dependencies`, `max-file-dependencies`, `restricted-external-dependencies`), runtime-validated schemas, `off`/`info`/`warn`/`error` severities, workspace/package/path overrides, custom rules, and adapter rule hooks.
+- **Baseline system**: Line-shift-stable SHA-256 violation fingerprints, `.archweave/baseline.json` creation and comparison (`existing`, `new`, `resolved`, `stale`), and configuration compatibility digests.
+- **CLI & dogfooding**: `init`, `doctor`, `scan`, `graph`, `search`, `dependencies`, `dependents`, `impact`, `check`, `rules list`, `rules explain`, `baseline create`, and `baseline compare` with `--json` stdout isolation and consistent exit codes (`0` clean, `1` blocking violations, `2` errors/invalid config/incomplete analysis). ArchWeave validates its own monorepo boundaries via `archweave.config.json` in CI.
 
-React, Next.js, Vue.js, Nuxt, NestJS, and Angular currently have **framework detection only**, not dedicated framework analysis or rules. Vue single-file components are discovered but not parsed. Semantic analysis, workspace resolution, graph queries, and containment are incomplete; architecture enforcement, context retrieval, MCP, and incremental analysis remain pending. This preview is not a stable release. See [implementation status](IMPLEMENTATION_STATUS.md) for details.
+## Experimental & incomplete areas
 
-Stable v1.0.0 requires dedicated, tested support for JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular, including adapter composition in multi-framework workspaces. Detection alone is not support. The [roadmap](docs/ROADMAP.md) defines the release gate.
+- React, Next.js, Vue.js, Nuxt, NestJS, and Angular currently provide **framework detection and rule-registration contracts only**, not dedicated framework AST/semantic analysis or built-in framework rules. Vue SFCs (`.vue`) are discovered as candidates but not parsed.
+- Semantic reference coverage across complex workspace setups and dynamic imports/CommonJS remains partial.
+- Phase 3 capabilities (**MCP Server**, **Agent Context Engine**, `AGENTS.md` sync, and Agent Skills generation) have pure public TypeScript contracts defined in `@archweave/core`, with implementation planned for the next milestone.
+
+Stable v1.0.0 requires dedicated, tested support for JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular. Detection alone is not support. See [roadmap](docs/ROADMAP.md) and [implementation status](IMPLEMENTATION_STATUS.md).
 
 ## Run locally
 
-Prerequisites: Node.js 22 or newer and pnpm 10.15.1. From the repository root:
+Prerequisites: Node.js 22 or newer and pnpm 10.15.1.
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
+node packages/cli/dist/index.js check
+node packages/cli/dist/index.js check fixtures/architecture-presets/feature-based --json
+node packages/cli/dist/index.js rules list
 node packages/cli/dist/index.js scan fixtures/monorepo --json
-node packages/cli/dist/index.js graph fixtures/monorepo --json
-node packages/cli/dist/index.js dependents packages/shared/src/index.ts fixtures/monorepo --depth 3 --json
 ```
 
-Replace the fixture path with a project directory. `init` creates only a basic data-only configuration file; it does not configure architecture policies. See the [CLI specification](docs/CLI_SPEC.md) for commands and limitations. Run `pnpm test` and `pnpm lint` for validation. Package names are provisional and have not been verified for npm availability; packages have not been published.
+Run `pnpm typecheck`, `pnpm lint`, and `pnpm test` for full local verification. Package names are provisional and have not been published to npm.
 
 ## Documentation
 
-- [Product](docs/PRODUCT.md), [architecture](docs/ARCHITECTURE.md), and [roadmap](docs/ROADMAP.md)
-- [CLI](docs/CLI_SPEC.md), [graph schema](docs/GRAPH_SCHEMA.md), and [configuration](docs/CONFIGURATION.md)
-- [Security](docs/SECURITY.md), [testing](docs/TESTING.md), and [benchmarks](docs/BENCHMARKS.md)
-- [MCP specification](docs/MCP_SPEC.md) describes planned functionality.
+- [Product](docs/PRODUCT.md), [architecture](docs/ARCHITECTURE.md), [specification](docs/SPECIFICATION.md), and [roadmap](docs/ROADMAP.md)
+- [CLI specification](docs/CLI_SPEC.md), [rule engine](docs/RULE_ENGINE.md), [configuration](docs/CONFIGURATION.md), and [graph schema](docs/GRAPH_SCHEMA.md)
+- [Plugin & adapter API](docs/PLUGIN_API.md), [security](docs/SECURITY.md), [testing](docs/TESTING.md), and [benchmarks](docs/BENCHMARKS.md)
+- [MCP specification (Phase 3 planned)](docs/MCP_SPEC.md)
+- ADRs: [0001 Adapter Boundary](docs/adr/0001-adapter-boundary.md), [0002 Workspace Evidence](docs/adr/0002-workspace-evidence.md), [0003 Architecture Enforcement & Baselines](docs/adr/0003-architecture-enforcement-and-baselines.md)
 
-The project is licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE).

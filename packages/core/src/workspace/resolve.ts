@@ -62,6 +62,13 @@ function conditionTarget(
   conditions: Set<string>,
 ): string | null | undefined {
   if (typeof value === 'string' || value === null) return value;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const selected = conditionTarget(item, conditions);
+      if (selected !== undefined) return selected;
+    }
+    return undefined;
+  }
   if (!record(value)) return undefined;
   for (const [condition, target] of Object.entries(value)) {
     if (condition === 'default' || conditions.has(condition)) {
@@ -122,8 +129,19 @@ function exportTarget(
 
 function sourceCandidates(relative: string): string[] {
   const candidates: string[] = [];
-  // TypeScript's extension substitution points from a JS declaration to adjacent source.
-  if (relative.endsWith('.js'))
+  // TypeScript's extension substitution points from a JS or declaration path to adjacent source.
+  if (relative.endsWith('.d.ts'))
+    candidates.push(
+      `${relative.slice(0, -5)}.ts`,
+      `${relative.slice(0, -5)}.tsx`,
+      `${relative.slice(0, -5)}.mts`,
+      `${relative.slice(0, -5)}.cts`,
+    );
+  else if (relative.endsWith('.d.mts'))
+    candidates.push(`${relative.slice(0, -6)}.mts`);
+  else if (relative.endsWith('.d.cts'))
+    candidates.push(`${relative.slice(0, -6)}.cts`);
+  else if (relative.endsWith('.js'))
     candidates.push(
       `${relative.slice(0, -3)}.ts`,
       `${relative.slice(0, -3)}.tsx`,
@@ -224,13 +242,45 @@ export function resolveWorkspaceImport(
   } else if (request.subpath) {
     targetName = `./${request.subpath}`;
   } else {
-    targetName =
-      conditions.includes('types') && typeof target.manifest.types === 'string'
+    const typesEntry =
+      typeof target.manifest.types === 'string'
         ? target.manifest.types
-        : target.manifest.main;
+        : typeof target.manifest.typings === 'string'
+          ? target.manifest.typings
+          : undefined;
+    targetName =
+      conditions.includes('types') && typesEntry
+        ? typesEntry
+        : conditions.includes('import') &&
+            typeof target.manifest.module === 'string'
+          ? target.manifest.module
+          : target.manifest.main;
     if (typeof targetName !== 'string') targetName = './index.js';
   }
   const targetString = targetName as string;
+  const resolvedTarget = resolvePackageTargetFile(
+    target,
+    targetString,
+    new Set(knownFiles),
+  );
+  if (!resolvedTarget.ok)
+    return {
+      status: 'unresolved',
+      reason: resolvedTarget.reason,
+    };
+  return {
+    status: 'resolved',
+    file: resolvedTarget.file,
+    packagePath: target.relativePath,
+    evidence,
+  };
+}
+
+function resolvePackageTargetFile(
+  target: WorkspacePackage,
+  targetString: string,
+  known: ReadonlySet<string>,
+): { ok: true; file: string } | { ok: false; reason: string } {
   if (
     targetString.includes('\\') ||
     targetString
@@ -238,10 +288,7 @@ export function resolveWorkspaceImport(
       .some((part) => part === '..' || part === 'node_modules') ||
     path.posix.isAbsolute(targetString)
   )
-    return {
-      status: 'unresolved',
-      reason: 'Package target escapes its package',
-    };
+    return { ok: false, reason: 'Package target escapes its package' };
   const packagePrefix =
     target.relativePath === '.' ? '' : `${target.relativePath}/`;
   const relative = path.posix.normalize(
@@ -252,23 +299,69 @@ export function resolveWorkspaceImport(
     relative === '.' ||
     relative.startsWith('../')
   )
-    return {
-      status: 'unresolved',
-      reason: 'Package target escapes its package',
-    };
-  const known = new Set(knownFiles);
-  const file = sourceCandidates(relative).find((candidate) =>
-    known.has(candidate),
-  );
+    return { ok: false, reason: 'Package target escapes its package' };
+  const packageLocal = packagePrefix
+    ? relative.slice(packagePrefix.length)
+    : relative;
+  const targetRelatives = [relative];
+  const layout = target.sourceLayout;
+  if (layout && packageLocal.startsWith(`${layout.outDir}/`)) {
+    const sub = packageLocal.slice(layout.outDir.length + 1);
+    const roots = layout.rootDir ? [layout.rootDir] : ['src', '.'];
+    for (const rootDir of roots) {
+      const mappedLocal = rootDir === '.' ? sub : `${rootDir}/${sub}`;
+      const mapped = path.posix.normalize(packagePrefix + mappedLocal);
+      if (
+        (!packagePrefix || mapped.startsWith(packagePrefix)) &&
+        !mapped.startsWith('../')
+      )
+        targetRelatives.unshift(mapped);
+    }
+  }
+  const file = targetRelatives
+    .flatMap((entry) => sourceCandidates(entry))
+    .find((candidate) => known.has(candidate));
   if (!file)
     return {
-      status: 'unresolved',
+      ok: false,
       reason: 'Package target is not a discovered source file',
     };
-  return {
-    status: 'resolved',
-    file,
-    packagePath: target.relativePath,
-    evidence,
-  };
+  return { ok: true, file };
+}
+
+function collectExportTargets(value: unknown, out: Set<string>): void {
+  if (typeof value === 'string') {
+    if (!value.includes('*')) out.add(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const entry of value) collectExportTargets(entry, out);
+    return;
+  }
+  if (record(value)) {
+    for (const entry of Object.values(value)) collectExportTargets(entry, out);
+  }
+}
+
+/** Resolve explicit package entry files declared in manifest exports/main/module/types. */
+export function resolveWorkspacePackagePublicFiles(
+  pkg: WorkspacePackage,
+  knownFiles: readonly string[],
+): Set<string> {
+  const known = new Set(knownFiles);
+  const resolved = new Set<string>();
+  const targets = new Set<string>();
+  if (pkg.manifest.exports !== undefined) {
+    collectExportTargets(pkg.manifest.exports, targets);
+  }
+  for (const field of ['main', 'module', 'types', 'typings'] as const) {
+    const val = pkg.manifest[field];
+    if (typeof val === 'string') targets.add(val);
+  }
+  for (const target of targets) {
+    const normalized = target.startsWith('./') ? target : `./${target}`;
+    const result = resolvePackageTargetFile(pkg, normalized, known);
+    if (result.ok) resolved.add(result.file);
+  }
+  return resolved;
 }

@@ -1,7 +1,35 @@
 # Rule engine
 
-The rule engine and enforcement commands are not implemented. The planned engine evaluates shared graph and architecture models with configurable severity and package-specific or workspace-wide policies. Intended rules include dependency boundaries, cycles, unresolved imports, and public API enforcement. Findings should identify evidence, location, severity, and remediation; baselines should distinguish existing findings from new ones.
+The architecture rule engine evaluates explicit workspace, package, and path-scoped policies against analyzed files, edges, symbols, workspace manifests, and the directed dependency graph.
 
-The next milestone is to define and validate a data-only rule schema, then implement an initial file or package dependency-boundary rule against the existing shared graph. It should report a deterministic finding with the source, target, rule, and evidence; honor explicit workspace or package scope; distinguish unresolved dependencies from confirmed violations; and expose results through CLI JSON and meaningful fixture-backed tests. This is planned work, not a current capability. Cycle, public API, framework-specific rules, and baselines follow once the shared engine is established.
+## Built-in rules
 
-Framework adapters may contribute rules, while evaluation, configuration, and diagnostics remain shared. Existing graph module nodes are created only where static import/export evidence exists; they are not a complete module model. Consult [implementation status](../IMPLEMENTATION_STATUS.md) before relying on a rule.
+| Rule ID | Category | Default | Description |
+| --- | --- | --- | --- |
+| `no-circular-dependencies` | `dependencies` | `error` | Disallows file or package dependency cycles (`ignoreTypeOnly`, `scope`: `file \| package \| both`). |
+| `no-forbidden-imports` | `boundaries` | `error` | Enforces `architecture.boundaries` across modules, layers, and workspace packages (imports and manifests). |
+| `no-cross-feature-imports` | `boundaries` | `error` | Prevents direct imports across feature slices (`allow`, `ignoreTypeOnly`, `allowPublicApi`). |
+| `no-cross-domain-imports` | `boundaries` | `error` | Prevents direct imports across domain slices (`allow`, `ignoreTypeOnly`, `allowPublicApi`). |
+| `no-layer-violations` | `boundaries` | `error` | Enforces ordered or explicit layer dependency directions (`allowSameLayer`, `ignoreTypeOnly`). |
+| `enforce-public-api` | `boundaries` | `error` | Requires cross-package and cross-module/slice imports to enter through declared public APIs or package `exports`. |
+| `no-deep-imports` | `boundaries` | `warn` | Flags deep external subpaths, cross-boundary internal subpaths, or deep `../` traversals. |
+| `no-unresolved-imports` | `dependencies` | `error` | Reports unresolved import/require/re-export specifiers (`ignorePatterns`, `ignoreTypeOnly`). |
+| `file-naming-convention` | `naming` | `warn` | Enforces `kebab-case`, `camelCase`, `PascalCase`, `snake_case`, `SCREAMING_SNAKE_CASE`, prefixes, suffixes, or regexes on files. |
+| `directory-naming-convention` | `naming` | `warn` | Enforces naming conventions on discovered source directories. |
+| `max-module-dependencies` | `complexity` | `warn` | Limits outgoing dependency fan-out per architectural module or package (`max`, `ignoreTypeOnly`, `includeExternal`). |
+| `max-file-dependencies` | `complexity` | `warn` | Limits outgoing dependency fan-out per file. |
+| `restricted-external-dependencies` | `boundaries` | `error` | Enforces `disallow` and `allowOnly` restrictions on external packages and optional package manifests (`checkManifests`). |
+
+Use `archweave rules list` and `archweave rules explain <ruleId>` for option schemas and examples.
+
+## Severities, fingerprints, and extensibility
+
+- **Severities**: `off`, `info`, `warn`, `error`. Only `error` causes `check` exit code `1`.
+- **Stable fingerprints**: SHA-256 over canonical `(ruleId, file, target, specifier, edgeKind, fingerprintKey, occurrence)`. Moving lines or adding comments above an offending import does not alter its fingerprint.
+- **Baselines**: `.archweave/baseline.json` records suppressed fingerprints (`existing`), flags newly introduced violations (`new`), and reports `resolved`, `stale`, and configuration compatibility (`configDigest`).
+- **Custom & adapter rules**: `RuleRegistry` accepts custom `ArchitectureRule` implementations and framework adapter rules via `FrameworkAdapter.rules` or `createRules()`. Future dedicated framework rules (React, Next.js, Vue, Nuxt, Angular, NestJS) will plug into this shared contract.
+
+## Limitations
+
+- Unresolved imports are never fabricated into guessed target edges; inferred preset observations are never enforced without explicit user configuration.
+- Automatic source code fixes are intentionally omitted to avoid unsafe AST/module rewrites.

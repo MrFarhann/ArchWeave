@@ -1,6 +1,8 @@
+import { realpathSync } from 'node:fs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import picomatch from 'picomatch';
+import ts from 'typescript';
 import { parse as parseYaml } from 'yaml';
 
 export type DependencySection =
@@ -19,6 +21,11 @@ export interface WorkspaceDependency {
   evidence: 'explicit-workspace' | 'explicit-path' | 'name-match';
 }
 
+export interface WorkspaceSourceLayout {
+  outDir: string;
+  rootDir?: string;
+}
+
 export interface WorkspacePackage {
   /** Absolute path on the local filesystem. */
   path: string;
@@ -27,6 +34,7 @@ export interface WorkspacePackage {
   name?: string;
   version?: string;
   manifest: Record<string, unknown>;
+  sourceLayout?: WorkspaceSourceLayout;
   internalDependencies: WorkspaceDependency[];
 }
 
@@ -89,6 +97,40 @@ async function readOptional(file: string): Promise<string | undefined> {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   }
+}
+
+function normalizePackageSubdir(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim().replaceAll('\\', '/');
+  if (!trimmed || path.posix.isAbsolute(trimmed)) return undefined;
+  const normalized = path.posix.normalize(trimmed.replace(/^\.\//, ''));
+  if (
+    !normalized ||
+    normalized === '..' ||
+    normalized.startsWith('../') ||
+    normalized.split('/').includes('node_modules')
+  )
+    return undefined;
+  return normalized === '.' ? '.' : normalized.replace(/\/+$/, '');
+}
+
+async function readSourceLayout(
+  directory: string,
+): Promise<WorkspaceSourceLayout | undefined> {
+  for (const configName of ['tsconfig.json', 'tsconfig.build.json']) {
+    const file = path.join(directory, configName);
+    const contents = await readOptional(file);
+    if (contents === undefined) continue;
+    const parsed = ts.parseConfigFileTextToJson(file, contents);
+    if (parsed.error || !isRecord(parsed.config)) continue;
+    const compilerOptions = parsed.config.compilerOptions;
+    if (!isRecord(compilerOptions)) continue;
+    const outDir = normalizePackageSubdir(compilerOptions.outDir);
+    if (!outDir || outDir === '.') continue;
+    const rootDir = normalizePackageSubdir(compilerOptions.rootDir);
+    return rootDir ? { outDir, rootDir } : { outDir };
+  }
+  return undefined;
 }
 
 async function readManifest(
@@ -208,7 +250,7 @@ export async function discoverWorkspace(
       'Workspace discovery limits must be integers within the allowed defaults',
     );
   }
-  const root = path.resolve(rootDirectory);
+  const root = realpathSync.native(path.resolve(rootDirectory));
   const rootManifest = await readManifest(root);
   const patterns = await workspacePatterns(root, rootManifest);
   const included = patterns
@@ -228,7 +270,11 @@ export async function discoverWorkspace(
       !excluded.some((match) => match(directory)),
   );
   const entries: WorkspacePackage[] = [];
-  const add = (relativePath: string, manifest: Record<string, unknown>) => {
+  const add = (
+    relativePath: string,
+    manifest: Record<string, unknown>,
+    sourceLayout?: WorkspaceSourceLayout,
+  ) => {
     entries.push({
       path:
         relativePath === '.'
@@ -239,15 +285,16 @@ export async function discoverWorkspace(
       version:
         typeof manifest.version === 'string' ? manifest.version : undefined,
       manifest,
+      ...(sourceLayout ? { sourceLayout } : {}),
       internalDependencies: [],
     });
   };
-  if (rootManifest) add('.', rootManifest);
+  if (rootManifest) add('.', rootManifest, await readSourceLayout(root));
   for (const directory of candidates) {
-    const manifest = await readManifest(
-      path.join(root, ...directory.split('/')),
-    );
-    if (manifest) add(directory, manifest);
+    const packageDirectory = path.join(root, ...directory.split('/'));
+    const manifest = await readManifest(packageDirectory);
+    if (manifest)
+      add(directory, manifest, await readSourceLayout(packageDirectory));
   }
   const byName = new Map<string, WorkspacePackage[]>();
   for (const entry of entries) {

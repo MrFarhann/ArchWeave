@@ -1,57 +1,48 @@
+import { analyzeProject, findCycles, type AnalysisResult } from './analyzer.js';
+import type { ProjectAnalysis } from './analysis-types.js';
 import {
-  analyzeProject,
-  findCycles,
-  type AnalysisEdge,
-  type AnalysisResult,
-} from './analyzer.js';
-import { readProjectConfig } from './config/index.js';
+  inspectArchitectureCandidates,
+  type ArchitectureObservation,
+  type ArchitecturePreset,
+} from './architecture/index.js';
+import {
+  compareBaseline,
+  DEFAULT_BASELINE_FILE,
+  readBaseline,
+  type BaselineComparison,
+} from './baseline/index.js';
+import { readProjectConfig, type ProjectConfig } from './config/index.js';
 import { buildWorkspaceGraph } from './graph/build.js';
+import type { GraphSnapshot } from './graph/index.js';
 import {
   FrameworkAdapterRegistry,
-  type FrameworkDetection,
   type FrameworkPackage,
 } from './frameworks/index.js';
 import {
+  createDefaultRuleRegistry,
+  evaluateArchitecture,
+  type ArchitectureCheckResult,
+  type RuleRegistry,
+} from './rules/index.js';
+import {
   discoverWorkspace,
   resolveWorkspaceImport,
-  type WorkspaceDependency,
+  type Workspace,
+  type WorkspacePackage,
 } from './workspace/index.js';
 
-export interface DetectedPackage {
-  path: string;
-  name?: string;
-  dependencies: WorkspaceDependency[];
-  adapters: Array<FrameworkDetection & { files: readonly string[] }>;
-}
-export interface ProjectAnalysis extends Omit<AnalysisResult, 'edges'> {
-  edges: Array<
-    AnalysisEdge & {
-      workspaceEvidence?:
-        | 'explicit-workspace'
-        | 'explicit-path'
-        | 'self-reference';
-    }
-  >;
-  workspace: { packages: DetectedPackage[]; warnings: string[] };
-  /** Cycles after excluding type-only edges; `cycles` includes both. */
-  runtimeCycles: string[][];
+export type { DetectedPackage, ProjectAnalysis } from './analysis-types.js';
+
+export interface AnalyzeWorkspaceOptions {
+  configFile?: string;
+  ruleRegistry?: RuleRegistry;
 }
 
-/** Shared orchestration for clients; adapters are provided by the caller. */
-export async function analyzeWorkspace(
-  root: string,
-  registry = new FrameworkAdapterRegistry(),
-): Promise<ProjectAnalysis> {
-  await readProjectConfig(root);
-  const workspace = await discoverWorkspace(root);
-  const analysis = analyzeProject(workspace.root, (from, specifier, files) => {
-    const result = resolveWorkspaceImport(workspace, from, specifier, files, [
-      'types',
-      'import',
-      'node',
-    ]);
-    return result.status === 'resolved' ? result.file : undefined;
-  });
+function buildProjectAnalysisFromWorkspace(
+  workspace: Workspace,
+  analysis: AnalysisResult,
+  registry: FrameworkAdapterRegistry,
+): ProjectAnalysis {
   const resolvedDiagnostics = new Set<string>();
   const workspaceDiagnostics: AnalysisResult['diagnostics'] = [];
   const edges: ProjectAnalysis['edges'] = analysis.edges.map((edge) => {
@@ -126,7 +117,7 @@ export async function analyzeWorkspace(
         ),
     )
     .concat(workspaceDiagnostics);
-  const packages = workspace.packages.length
+  const packages: WorkspacePackage[] = workspace.packages.length
     ? workspace.packages
     : [
         {
@@ -175,7 +166,7 @@ export async function analyzeWorkspace(
       .map(({ detection, files }) => ({ ...detection, files }));
     return {
       path: pkg.relativePath,
-      name: 'name' in pkg ? pkg.name : undefined,
+      name: pkg.name,
       dependencies: pkg.internalDependencies,
       adapters,
     };
@@ -195,11 +186,138 @@ export async function analyzeWorkspace(
   };
 }
 
+/** Shared orchestration for clients; adapters are provided by the caller. */
+export async function analyzeWorkspace(
+  root: string,
+  registry = new FrameworkAdapterRegistry(),
+  options: AnalyzeWorkspaceOptions = {},
+): Promise<ProjectAnalysis> {
+  const ruleRegistry =
+    options.ruleRegistry ?? createDefaultRuleRegistry(registry);
+  const config = await readProjectConfig(root, {
+    ...(options.configFile ? { configFile: options.configFile } : {}),
+    ruleRegistry,
+  });
+  const workspace = await discoverWorkspace(root);
+  const analysis = analyzeProject(
+    workspace.root,
+    (from, specifier, files) => {
+      const result = resolveWorkspaceImport(workspace, from, specifier, files, [
+        'types',
+        'import',
+        'node',
+      ]);
+      return result.status === 'resolved' ? result.file : undefined;
+    },
+    config?.include || config?.exclude
+      ? { include: config.include, exclude: config.exclude }
+      : undefined,
+  );
+  return buildProjectAnalysisFromWorkspace(workspace, analysis, registry);
+}
+
 /** Analyze and serialize a shared workspace graph for CLI, MCP, and other clients. */
 export async function analyzeWorkspaceGraph(
   root: string,
   registry = new FrameworkAdapterRegistry(),
+  options: AnalyzeWorkspaceOptions = {},
 ) {
-  const analysis = await analyzeWorkspace(root, registry);
+  const analysis = await analyzeWorkspace(root, registry, options);
   return { ...analysis, graph: buildWorkspaceGraph(analysis) };
+}
+
+export interface CheckWorkspaceOptions extends AnalyzeWorkspaceOptions {
+  adapterRegistry?: FrameworkAdapterRegistry;
+  preset?: ArchitecturePreset;
+  useBaseline?: boolean;
+  baselineFile?: string;
+}
+
+export interface WorkspaceCheckReport {
+  analysis: ProjectAnalysis;
+  graph: GraphSnapshot;
+  workspace: Workspace;
+  config?: ProjectConfig;
+  check: ArchitectureCheckResult;
+  baselineComparison?: BaselineComparison;
+  observations: ArchitectureObservation[];
+}
+
+/** Run full workspace analysis, graph build, architecture rule evaluation, and optional baseline comparison. */
+export async function checkWorkspace(
+  root: string,
+  options: CheckWorkspaceOptions = {},
+): Promise<WorkspaceCheckReport> {
+  const adapterRegistry =
+    options.adapterRegistry ?? new FrameworkAdapterRegistry();
+  const ruleRegistry =
+    options.ruleRegistry ?? createDefaultRuleRegistry(adapterRegistry);
+  const config = await readProjectConfig(root, {
+    ...(options.configFile ? { configFile: options.configFile } : {}),
+    ruleRegistry,
+  });
+  const workspace = await discoverWorkspace(root);
+  const rawAnalysis = analyzeProject(
+    workspace.root,
+    (from, specifier, files) => {
+      const result = resolveWorkspaceImport(workspace, from, specifier, files, [
+        'types',
+        'import',
+        'node',
+      ]);
+      return result.status === 'resolved' ? result.file : undefined;
+    },
+    config?.include || config?.exclude
+      ? { include: config.include, exclude: config.exclude }
+      : undefined,
+  );
+  const analysis = buildProjectAnalysisFromWorkspace(
+    workspace,
+    rawAnalysis,
+    adapterRegistry,
+  );
+  const graph = buildWorkspaceGraph(analysis);
+  const effectiveConfig: ProjectConfig = options.preset
+    ? {
+        ...(config ?? { schemaVersion: 1 }),
+        architecture: {
+          ...(config?.architecture ?? {}),
+          preset: options.preset,
+        },
+      }
+    : (config ?? { schemaVersion: 1 });
+
+  const check = evaluateArchitecture({
+    analysis,
+    graph,
+    workspace,
+    config: effectiveConfig,
+    registry: ruleRegistry,
+  });
+
+  let baselineComparison: BaselineComparison | undefined;
+  if (options.useBaseline || options.baselineFile) {
+    const targetBaselinePath =
+      options.baselineFile ?? config?.baseline ?? DEFAULT_BASELINE_FILE;
+    const loaded = await readBaseline(workspace.root, targetBaselinePath);
+    if (!loaded) {
+      throw new Error(
+        `Baseline file not found: ${targetBaselinePath}. Run "archweave baseline create" first.`,
+      );
+    }
+    baselineComparison = compareBaseline(check, loaded.baseline, {
+      knownFiles: new Set(analysis.files),
+      baselinePath: targetBaselinePath,
+    });
+  }
+
+  return {
+    analysis,
+    graph,
+    workspace,
+    ...(config ? { config } : {}),
+    check,
+    ...(baselineComparison ? { baselineComparison } : {}),
+    observations: inspectArchitectureCandidates(analysis),
+  };
 }

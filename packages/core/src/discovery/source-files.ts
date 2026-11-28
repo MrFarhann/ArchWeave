@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import ignore, { type Ignore } from 'ignore';
+import picomatch from 'picomatch';
 import type { AnalysisDiagnostic } from '../analysis-types.js';
 
 export const MAX_INPUT_BYTES = 2 * 1024 * 1024;
@@ -36,15 +37,44 @@ const excluded = new Set([
 ]);
 export const slash = (value: string): string => value.split(path.sep).join('/');
 
+export interface DiscoveryOptions {
+  include?: readonly string[];
+  exclude?: readonly string[];
+}
+
+const compareCodePoint = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
+
 export function discoverSourceFiles(
   projectRoot: string,
   diagnostics: AnalysisDiagnostic[] = [],
+  options: DiscoveryOptions = {},
 ): {
   root: string;
   files: string[];
   candidateFiles: string[];
 } {
-  const root = realpathSync(path.resolve(projectRoot));
+  const root = realpathSync.native(path.resolve(projectRoot));
+  const includeMatchers = options.include?.length
+    ? options.include.map((pattern) =>
+        picomatch(pattern.replace(/^\.\//, ''), { dot: false }),
+      )
+    : undefined;
+  const excludeMatchers = options.exclude?.length
+    ? options.exclude.map((pattern) =>
+        picomatch(pattern.replace(/^\.\//, ''), { dot: true }),
+      )
+    : undefined;
+  const isExcludedByConfig = (relative: string, isDir: boolean): boolean => {
+    if (!excludeMatchers?.length) return false;
+    return excludeMatchers.some(
+      (match) => match(relative) || (isDir && match(`${relative}/`)),
+    );
+  };
+  const isIncludedByConfig = (relative: string): boolean => {
+    if (!includeMatchers?.length) return true;
+    return includeMatchers.some((match) => match(relative));
+  };
   const files: string[] = [];
   const candidateFiles: string[] = [];
   let entriesSeen = 0;
@@ -103,7 +133,9 @@ export function discoverSourceFiles(
       );
       return;
     }
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const entry of entries.sort((a, b) =>
+      compareCodePoint(a.name, b.name),
+    )) {
       if (++entriesSeen > MAX_ENTRIES) {
         report(directory, `Discovery stopped after ${MAX_ENTRIES} entries`);
         limitReported = true;
@@ -123,10 +155,16 @@ export function discoverSourceFiles(
       }
       if (ignored) continue;
       if (entry.isDirectory()) {
-        if (!excluded.has(entry.name)) walk(absolute, rules, depth + 1);
+        const relDir = slash(path.relative(root, absolute));
+        if (!excluded.has(entry.name) && !isExcludedByConfig(relDir, true))
+          walk(absolute, rules, depth + 1);
         if (limitReported) return;
       } else if (entry.isFile()) {
         const relative = slash(path.relative(root, absolute));
+        if (isExcludedByConfig(relative, false)) continue;
+        const isRootConfig =
+          !relative.includes('/') && candidateConfigs.has(entry.name);
+        if (!isRootConfig && !isIncludedByConfig(relative)) continue;
         if (
           candidatePattern.test(entry.name) ||
           candidateConfigs.has(entry.name)

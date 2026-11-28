@@ -60,7 +60,7 @@ describe('file dependency queries', () => {
     ).toThrow();
   });
   it('accepts workspace directory aliases and rejects symlinks escaping the workspace', async () => {
-    const temporary = realpathSync(
+    const temporary = realpathSync.native(
       mkdtempSync(path.join(os.tmpdir(), 'archweave-query-links-')),
     );
     const workspace = path.join(temporary, 'workspace');

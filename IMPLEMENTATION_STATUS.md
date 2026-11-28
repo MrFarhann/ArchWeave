@@ -2,35 +2,26 @@
 
 ## Scope and release gate
 
-ArchWeave is an initial preview. Stable v1.0.0 requires production-quality support for JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular, including framework-specific analysis, rules, graph relationships, context and impact integration, realistic fixtures, documentation, and integration tests. Detection alone does not satisfy this gate. The foundation milestone is still in progress.
+ArchWeave is an active preview release (Phase 2 Architecture Enforcement complete locally). Stable v1.0.0 requires production-quality support for JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular, including framework-specific analysis, rules, graph relationships, context and impact integration, realistic fixtures, documentation, and integration tests. Detection alone does not satisfy this gate.
 
-## Working preview functionality
+## Implemented functionality (Phase 1 & Phase 2)
 
-- A pnpm TypeScript workspace, development tooling, an adapter contract and registry, and per-package adapter selection.
-- JavaScript and TypeScript source discovery, nested `.gitignore` handling, syntax parsing, imports, selected symbols and exports, partial checker-backed references, resolution diagnostics, and file-level cycles. Framework adapters for React, Next.js, Vue.js, Nuxt, NestJS, and Angular provide detection only; Vue SFCs are not parsed.
-- Workspace manifest discovery and internal dependency candidates with evidence. Supported explicit workspace and path declarations can resolve package imports through selected exports and subpaths to discovered source files. Duplicate names and name-only matches remain uncertain.
-- When normal compiler resolution fails, the TypeScript checker can use that explicit-evidence workspace resolver for static imports and re-exports, enabling selected cross-package symbol references and calls. This does not provide complete cross-package semantics.
-- An in-memory directed graph and versioned snapshot covering workspace, package, file, symbol, and external dependency nodes with selected evidence-backed relationships. Module nodes are created where static import/export evidence exists; coverage is incomplete. File dependency, dependent, and potential impact queries return shortest static paths.
-- `init`, `doctor`, `scan`, `graph`, `search`, `dependencies`, `dependents`, and `impact` CLI commands. `init` only creates a basic data-only configuration; it does not infer or enforce architecture rules.
-- JavaScript, TypeScript, and multi-package fixtures, plus unit and integration tests covering portions of the above.
+- **Core static & semantic analysis**: JavaScript/TypeScript source discovery, nested `.gitignore` handling, `.env*` and symlink containment, ES imports/re-exports, `import = require(...)`, `import('./x').Type`, CommonJS `require` (with local-shadow detection that avoids false positives from ambient `@types/node`), Node.js built-in module classification (`isBuiltin`), partial checker-backed references, file/package cycle detection (`cycles` and `runtimeCycles`), and `tsconfig.json` `outDir` -> `rootDir` + conditional export array resolution.
+- **Graph engine**: Deterministic SHA-256 node/edge IDs, versioned `GraphSnapshot`, shortest static paths, SCC cycle detection, and bounded `dependencies`, `dependents`, and `impact` queries.
+- **Architecture model & presets**: Layers, features, domains, modules, public APIs, internal boundaries, workspace-wide and package-specific policies, and 9 presets (`type-based`, `feature-based`, `domain-based`, `feature-sliced-design`, `atomic-design`, `layered`, `clean`, `hexagonal`, `custom`). Observation (`inspectArchitectureCandidates`) is strictly separated from enforcement.
+- **Rule engine**: 13 built-in rules (`no-circular-dependencies`, `no-forbidden-imports`, `no-cross-feature-imports`, `no-cross-domain-imports`, `no-layer-violations`, `enforce-public-api`, `no-deep-imports`, `no-unresolved-imports`, `file-naming-convention`, `directory-naming-convention`, `max-module-dependencies`, `max-file-dependencies`, `restricted-external-dependencies`), runtime option validation, `off`/`info`/`warn`/`error` severities, custom `RuleRegistry`, and `FrameworkAdapter.rules` / `createRules()` registration hooks.
+- **Configuration & baselines**: Extended data-only `archweave.config.json` (`schemaVersion: 1`, `include`, `exclude`, `baseline`, `architecture`, `rules`, `overrides`, `packages`) with strict 64 KiB and symlink checks, precedence (`preset -> workspace -> package -> overrides`), stable line-independent SHA-256 violation fingerprints, `.archweave/baseline.json` create/compare (`existing`, `new`, `resolved`, `stale`), and config digest compatibility checks.
+- **CLI & dogfooding**: `init` (`--preset`, `--yes`/`--non-interactive`, `--json`), `doctor`, `scan`, `graph`, `search`, `dependencies`, `dependents`, `impact`, `check` (`--json`, `--baseline`, `--preset`, `--config`), `rules list`, `rules explain <id>`, `baseline create`, and `baseline compare` with standardized exit codes (`0`, `1`, `2`) and stdout JSON isolation. ArchWeave enforces its own monorepo boundaries via root `archweave.config.json` and CI.
+- **Phase 3 public contracts**: Pure TypeScript contracts in `@archweave/core` (`ContextRetrievalRequest`, `ContextBundle`, `McpToolDefinition`, `AgentInstructionSyncPlan`, `AgentSkillGenerationSpec`, `PostModificationValidationReport`) without empty stub implementations.
 
-## In progress and pending
+## Experimental, limitations, and pending work
 
-- The workspace resolver does not support every package-manager and Node/TypeScript resolution feature. Export arrays, workspace aliases, and version-range validation are incomplete; name-only dependency candidates are not asserted as local imports. Cross-package symbol semantics are partial; the checker fallback does not map `require` or dynamic imports. Package links describe manifest evidence, not verified installed runtime behavior.
-- Graph and query coverage is partial: unresolved imports remain diagnostics, queries operate on discovered file import/re-export edges, and static impact does not cover all runtime behavior. IDs for symbols depend on source location. No cross-application HTTP or other runtime relationships are inferred without explicit configuration or reliable static evidence.
-- Source discovery uses fixed limits of 2 MiB per input, 100,000 entries, and directory depth 64, with diagnostics when discovery is incomplete; compiler reads are confined to the selected root. Workspace manifest/config reads and traversal have equivalent upper limits but fail explicitly when exceeded. The CLI prints partial reports and exits 2 for diagnostics marked `category: "incomplete"`; `init` aborts. This is not a complete resource or security boundary.
-- Dedicated framework semantics, entry points, rules, enriched relationships, and framework-specific context and impact are pending. Detection does not complete framework support.
-- Architecture enforcement, package-specific and workspace-wide rules, MCP, agent context retrieval, incremental indexing, drift analysis, and complete semantic analysis remain pending.
-- Cross-platform behavior beyond the tested environment, performance, package availability, and security have not received production-readiness validation. Package names are provisional; no packages have been published.
+- **Multi-framework support (pending dedicated analysis & rules)**: React, Next.js, Vue.js, Nuxt, NestJS, and Angular adapters currently provide detection and file matching only; Vue SFCs (`.vue`) are not parsed. Dedicated framework AST/semantic analysis, entry points, and framework rules remain open before v1.0.0.
+- **Partial resolution & semantics**: Export condition edge cases beyond object/array maps, workspace aliases to differently named packages, npm/git package resolution without explicit workspace links, and full runtime/dynamic-import semantics remain incomplete.
+- **Containment & limits**: Discovery enforces 2 MiB per-file, 100,000 entries, depth 64, 64 KiB config limit, and 4 MiB baseline limit with realpath containment (`realpathSync.native`). These are defensive bounds, not an OS sandbox against concurrent filesystem races.
+- **Phase 3 (planned)**: MCP server (`@archweave/mcp`), Agent Context Engine, architecture-aware context retrieval, `AGENTS.md` synchronization, Agent Skills generation, and post-modification agent validation. Studio and incremental caching remain planned.
 
-## Technical decisions
+## Verification
 
-- Keep graph operations and orchestration in the framework-independent core while composing applicable adapters per package. See [ADR 0001](docs/adr/0001-adapter-boundary.md).
-- Keep evidence, unresolved cases, and workspace containment explicit; see [ADR 0002](docs/adr/0002-workspace-evidence.md).
-- Cross-application runtime relationships require explicit configuration or reliable static evidence.
-
-## Verification and next tasks
-
-For the cross-platform CI reliability changes, `pnpm build`, `pnpm typecheck`, `pnpm lint`, and `pnpm test` passed locally on Windows with Node.js 22; 54 tests passed. GitHub Actions run 46127147791 passed on Ubuntu, macOS, and Windows for commit 6724eb2 after LF checkout normalization and native filesystem path resolution. Production-readiness validation also remains outstanding.
-
-Next: extend and validate workspace resolution and graph accuracy, implement architecture rules and useful context services, and add dedicated framework analysis in roadmap order. Keep the release gate open until all required support is operational and tested.
+- Local Windows (Node.js 22): `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `node packages/cli/dist/index.js check` verified locally after implementation (exact run counts reported in session verification output).
+- Remote GitHub Actions cross-platform matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`): requires verification on the pushed commit via GitHub Actions before claiming remote multi-OS pass for Phase 2 changes. (Earlier baseline commit `6724eb2` passed on all three OSes in run `46127147791`.)

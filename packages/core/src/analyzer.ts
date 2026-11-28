@@ -5,9 +5,13 @@ import type {
   AnalysisExport,
   AnalysisResult,
   AnalysisSymbol,
+  SemanticModuleResolver,
   SemanticReference,
 } from './analysis-types.js';
-import { discoverSourceFiles } from './discovery/source-files.js';
+import {
+  discoverSourceFiles,
+  type DiscoveryOptions,
+} from './discovery/source-files.js';
 import { DirectedGraph } from './graph/index.js';
 import { createCompilerContext } from './parser/compiler-context.js';
 import { parseSource } from './parser/parse-source.js';
@@ -19,25 +23,21 @@ export type {
   AnalysisExport,
   AnalysisResult,
   AnalysisSymbol,
+  SemanticModuleResolver,
   SemanticReference,
 } from './analysis-types.js';
-
-/** Optional semantic mapping for known source files. Resolution never authorizes new filesystem reads. */
-export type SemanticModuleResolver = (
-  fromFile: string,
-  specifier: string,
-  knownFiles: readonly string[],
-) => string | undefined;
 
 /** Analyze source without executing project code or reading outside the workspace. */
 export function analyzeProject(
   projectRoot: string,
   resolveSemanticModule?: SemanticModuleResolver,
+  discoveryOptions?: DiscoveryOptions,
 ): AnalysisResult {
   const diagnostics: AnalysisDiagnostic[] = [];
   const { root, files, candidateFiles } = discoverSourceFiles(
     projectRoot,
     diagnostics,
+    discoveryOptions,
   );
   const edges: AnalysisEdge[] = [];
   const symbols: AnalysisSymbol[] = [];
@@ -136,6 +136,10 @@ export function findCycles(files: string[], edges: AnalysisEdge[]): string[][] {
   }
   return graph
     .cycles({ maxNodes: Math.max(1, files.length) })
-    .map((component) => component.map((node) => node.key).sort())
-    .sort((a, b) => a[0].localeCompare(b[0]));
+    .map((component) =>
+      component
+        .map((node) => node.key)
+        .sort((a, b) => a.localeCompare(b, 'en')),
+    )
+    .sort((a, b) => a[0].localeCompare(b[0], 'en'));
 }

@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "exclude": ["fixtures/**"],
+  "architecture": {
+    "preset": "custom",
+    "modules": {
+      "core-contracts": {
+        "pattern": ["packages/core/src/contracts/**"],
+        "publicApi": ["index.ts"]
+      },
+      "core": ["packages/core/**"],
+      "language-adapters": ["packages/language-adapters/**"],
+      "framework-adapters": ["packages/framework-adapters/**"],
+      "cli": ["packages/cli/**"]
+    },
+    "boundaries": [
+      {
+        "from": "core-contracts",
+        "disallow": [
+          "core",
+          "cli",
+          "language-adapters",
+          "framework-adapters",
+          "packages/cli",
+          "packages/language-adapters",
+          "packages/framework-adapters"
+        ],
+        "message": "Phase 3 contracts must stay independent of runtime services, CLI, and adapters."
+      },
+      {
+        "from": ["packages/core", "@archweave/core"],
+        "allow": ["packages/core", "@archweave/core"],
+        "message": "@archweave/core must remain independent of CLI, adapters, MCP, and Studio packages."
+      },
+      {
+        "from": ["packages/language-adapters", "@archweave/language-adapters"],
+        "allow": [
+          "packages/language-adapters",
+          "@archweave/language-adapters",
+          "packages/core",
+          "@archweave/core"
+        ],
+        "message": "@archweave/language-adapters may only depend on @archweave/core."
+      },
+      {
+        "from": [
+          "packages/framework-adapters",
+          "@archweave/framework-adapters"
+        ],
+        "allow": [
+          "packages/framework-adapters",
+          "@archweave/framework-adapters",
+          "packages/core",
+          "@archweave/core"
+        ],
+        "message": "@archweave/framework-adapters may only depend on @archweave/core."
+      },
+      {
+        "from": ["packages/cli", "@archweave/cli"],
+        "disallow": ["packages/studio*", "@archweave/studio*"],
+        "message": "@archweave/cli must not depend on Studio packages."
+      }
+    ]
+  },
+  "rules": {
+    "no-circular-dependencies": [
+      "error",
+      {
+        "ignoreTypeOnly": true,
+        "scope": "both"
+      }
+    ],
+    "no-forbidden-imports": "error",
+    "enforce-public-api": "error",
+    "no-unresolved-imports": "error",
+    "restricted-external-dependencies": [
+      "error",
+      {
+        "disallow": [
+          {
+            "package": "commander",
+            "from": [
+              "packages/core",
+              "packages/language-adapters",
+              "packages/framework-adapters"
+            ],
+            "message": "CLI dependency \"commander\" must remain confined to @archweave/cli."
+          }
+        ],
+        "checkManifests": true
+      }
+    ]
+  }
+}

@@ -7,3 +7,7 @@ export * from './graph/index.js';
 export * from './graph/queries.js';
 export * from './graph/build.js';
 export * from './symbols/search.js';
+export * from './architecture/index.js';
+export * from './rules/index.js';
+export * from './baseline/index.js';
+export * from './contracts/index.js';

@@ -1,13 +1,74 @@
 # Configuration
 
-The preview supports a single data-only JSON file at the project root, `archweave.config.json`:
+ArchWeave uses a data-only JSON configuration file (`archweave.config.json`) at the workspace root. No JavaScript or TypeScript configuration code is executed.
+
+## Security and validation bounds
+
+- Must be a regular, non-symlinked file inside the canonical workspace root (`64 KiB` maximum).
+- Rejects unknown configuration keys, unknown rule IDs, invalid severities, invalid option schemas, out-of-range integers, unsafe/invalid regexes, and baseline paths that escape the workspace or target `.env*`.
+
+## Supported fields
 
 ```json
 {
-  "schemaVersion": 1
+  "schemaVersion": 1,
+  "include": ["src/**"],
+  "exclude": ["fixtures/**"],
+  "baseline": ".archweave/baseline.json",
+  "architecture": {
+    "preset": "feature-based",
+    "modules": {
+      "app": "src/app/**",
+      "features": "src/features/**",
+      "shared": "src/shared/**"
+    },
+    "boundaries": [
+      {
+        "from": "shared",
+        "disallow": ["features", "app"]
+      }
+    ]
+  },
+  "rules": {
+    "no-circular-dependencies": "error",
+    "no-cross-feature-imports": "error",
+    "enforce-public-api": "error",
+    "no-deep-imports": "warn"
+  },
+  "packages": {
+    "packages/core": {
+      "rules": {
+        "max-file-dependencies": ["warn", { "max": 20 }]
+      }
+    }
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.ts"],
+      "rules": {
+        "max-file-dependencies": "off"
+      }
+    }
+  ]
 }
 ```
 
-`init` creates this file without overwriting an existing file. The reader accepts only `schemaVersion: 1`, rejects unknown keys and non-regular or symlinked config files, and limits the file to 64 KiB. A missing file uses current defaults. This is basic initialization; discovery options, workspace rules, architecture policies, plugins, and executable configuration are not implemented.
+### Presets
 
-Source discovery uses nested `.gitignore` files and fixed exclusions. Workspace membership comes from pnpm or package.json workspace declarations. Neither framework detection nor initialization changes architecture rules automatically. See [security](SECURITY.md) and [implementation status](../IMPLEMENTATION_STATUS.md) for current boundaries.
+`type-based`, `feature-based`, `domain-based`, `feature-sliced-design`, `atomic-design`, `layered`, `clean`, `hexagonal`, and `custom`.
+
+### Rule value formats
+
+- `"error"` / `"warn"` / `"info"` / `"off"`
+- `["warn", { "maxExternalDepth": 1 }]`
+- `{ "severity": "error", "options": { "ignoreTypeOnly": true } }`
+
+## Precedence
+
+Configuration merges deterministically from lowest to highest precedence:
+
+1. **Preset defaults** (only when `architecture.preset` is explicitly specified)
+2. **Workspace `architecture` and `rules`**
+3. **Package-level `packages[selector]`** (matched by package path, name, or glob; exact matches outrank globs)
+4. **Ordered `overrides`** (`files` / `exclude` globs evaluated in array order)
+5. **CLI flags** (e.g. `--preset`, `--baseline`, `--config`)

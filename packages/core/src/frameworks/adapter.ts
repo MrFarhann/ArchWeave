@@ -1,3 +1,5 @@
+import type { ArchitectureRule } from '../rules/types.js';
+
 /** Facts collected by project discovery for one package, never for the whole workspace. */
 export interface FrameworkPackage {
   readonly root: string;
@@ -33,6 +35,9 @@ export interface FrameworkAdapter {
   readonly id: string;
   detect(project: FrameworkPackage): FrameworkDetection | undefined;
   discoverFiles(project: FrameworkPackage): readonly string[];
+  /** Optional framework-specific architectural rules contributed to the shared rule engine. */
+  readonly rules?: readonly ArchitectureRule[];
+  createRules?(): readonly ArchitectureRule[];
 }
 
 export function dependencyConstraint(

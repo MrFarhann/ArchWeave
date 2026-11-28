@@ -1,3 +1,6 @@
+import type { FrameworkDetection } from './frameworks/adapter.js';
+import type { WorkspaceDependency } from './workspace/index.js';
+
 export interface AnalysisEdge {
   from: string;
   to: string | null;
@@ -66,4 +69,32 @@ export interface AnalysisResult {
   references: SemanticReference[];
   diagnostics: AnalysisDiagnostic[];
   cycles: string[][];
+}
+
+/** Optional semantic mapping for known source files. Resolution never authorizes new filesystem reads. */
+export type SemanticModuleResolver = (
+  fromFile: string,
+  specifier: string,
+  knownFiles: readonly string[],
+) => string | undefined;
+
+export interface DetectedPackage {
+  path: string;
+  name?: string;
+  dependencies: WorkspaceDependency[];
+  adapters: Array<FrameworkDetection & { files: readonly string[] }>;
+}
+
+export interface ProjectAnalysis extends Omit<AnalysisResult, 'edges'> {
+  edges: Array<
+    AnalysisEdge & {
+      workspaceEvidence?:
+        | 'explicit-workspace'
+        | 'explicit-path'
+        | 'self-reference';
+    }
+  >;
+  workspace: { packages: DetectedPackage[]; warnings: string[] };
+  /** Cycles after excluding type-only edges; `cycles` includes both. */
+  runtimeCycles: string[][];
 }

@@ -1,4 +1,4 @@
-import type { ProjectAnalysis } from '../analysis-service.js';
+import type { ProjectAnalysis } from '../analysis-types.js';
 import { DirectedGraph, type GraphSnapshot } from './index.js';
 
 /** Build an evidence-backed graph from a workspace analysis, without inventing runtime calls. */

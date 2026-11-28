@@ -1,11 +1,13 @@
 # Security
 
-Treat analyzed repositories, configuration, source comments, and documentation as untrusted data. The preview analyzes locally; it does not execute analyzed source, install its dependencies, run its lifecycle scripts, or require an external AI service. Agent-facing repository text must not be treated as instructions.
+Treat analyzed repositories, configuration files, baselines, source comments, and documentation as untrusted data. ArchWeave analyzes locally and never executes analyzed source, installs analyzed dependencies, runs lifecycle scripts, or calls external AI services.
 
-Source discovery skips symlinks, `.env`-prefixed paths, common generated directories, and nested `.gitignore` matches. Workspace discovery skips linked directories and rejects symlinked manifest and pnpm workspace files. Compiler/config reads use real-path containment checks under the chosen root and reject `.env`-prefixed paths; graph file queries also check workspace-relative containment. The JSON configuration is data-only, size-limited, and rejects symlinks. Traversals have depth and node limits.
+## Containment and resource bounds
 
-Source discovery and compiler reads use a 2 MiB per-input limit. Source discovery stops after 100,000 directory entries and skips directories beyond depth 64; skipped inputs and incomplete discovery produce diagnostics. The CLI returns exit code 2 for diagnostics marked `category: "incomplete"` while still printing the report, and `init` aborts. Workspace manifest and configuration reads have the same input cap, and workspace traversal fails explicitly if it exceeds 100,000 entries or depth 64.
+- **Path canonicalization**: Roots, configurations, baselines, and file queries canonicalize paths via `realpathSync.native` and reject workspace escapes (`..` or absolute targets outside root).
+- **Symlink & sensitive-file exclusions**: Source discovery skips symlinks and `.env*` entries; workspace discovery skips linked directories and rejects symlinked manifests; config/baseline readers/writers check `lstat` on targets and ancestor directories to refuse symlinks and `.env*` paths.
+- **Data-only configuration & baselines**: `archweave.config.json` (`64 KiB` limit) and `.archweave/baseline.json` (`4 MiB` limit) accept strictly validated JSON schemas; no executable config or dynamic third-party plugin code is loaded.
+- **Discovery & compiler bounds**: `2 MiB` per input file, `100,000` directory entries, depth `64`. Incomplete inputs emit `category: "incomplete"` diagnostics and cause CLI exit code `2`; `init` and `baseline create` abort rather than writing partial files.
+- **Regex length bound**: User-supplied naming convention regexes are validated at config load time and capped at `512` characters.
 
-These protections are a preview, not a security audit or an atomic filesystem sandbox. Filesystem changes during analysis can race path checks; workspace discovery and source discovery do not have identical ignore behavior, and global Git excludes and `.git/info/exclude` are not applied. Arbitrary source files may still contain sensitive data. Cross-platform behavior and adversarial repositories require further testing. Executable configuration and custom plugins are not supported.
-
-Please report vulnerabilities privately to the maintainers rather than publishing exploit details before they can respond.
+These bounds provide defensive preview containment rather than an OS-level atomic filesystem sandbox against concurrent modifications. Report vulnerabilities privately to the maintainers.

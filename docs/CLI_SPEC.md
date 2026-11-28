@@ -1,18 +1,29 @@
 # CLI specification
 
-The preview CLI calls shared core services. After `pnpm build`, invoke `node packages/cli/dist/index.js <command>` or use `--help` for current options. Commands accept `--json` for structured output.
+The CLI calls shared `@archweave/core` services without duplicating analysis logic. After `pnpm build`, invoke `node packages/cli/dist/index.js <command>` or `--help`.
 
-| Command | Preview behavior |
+## Commands
+
+| Command | Behavior |
 | --- | --- |
-| `init [directory]` | Creates `archweave.config.json` with schema version 1; it does not overwrite a file or set up architecture rules. It also reports package detections. |
-| `doctor [directory]` | Reports discovered files, workspace detections, and diagnostics. |
-| `scan [directory]` | Returns source analysis, partial semantics, diagnostics, cycles, and workspace data. |
-| `graph [directory]` | Includes a graph snapshot in JSON; human output lists source dependency edges. |
-| `search <query> [directory]` | Searches discovered symbol names by case-insensitive substring. |
-| `dependencies <file> [directory]` | Shows reachable static file dependencies with paths. |
-| `dependents <file> [directory]` | Shows reachable static file dependents with paths. |
-| `impact <file> [directory]` | Shows potential static dependents, not a complete runtime impact assessment. |
+| `init [directory]` | Creates `archweave.config.json` without overwriting existing files. Supports `--preset <preset>`, `--yes` / `--non-interactive`, and `--json`. Never prompts when stdin is non-TTY or `--json`/`--yes`/`--preset` is given. Aborts with exit 2 on incomplete analysis. |
+| `doctor [directory]` | Validates configuration (`--config`), checks baseline compatibility, lists discovered files, workspace packages, adapter detections, incomplete diagnostics, and non-enforced structural observations. |
+| `check [directory]` | Evaluates configured architecture rules and boundaries. Supports `--json`, `--baseline [path]`, `--preset <preset>`, and `--config <path>`. |
+| `rules list` | Lists registered rules (`id`, `category`, `defaultSeverity`, `description`). Supports `--category` and `--json`. |
+| `rules explain <ruleId>` | Displays rule documentation, rationale, runtime option schema, and examples. Supports `--json`. Exits `2` for unknown rules. |
+| `baseline create [directory]` | Writes a baseline snapshot (default `.archweave/baseline.json` or `--output` / `--baseline` / `config.baseline`). Refuses incomplete scans (`exit 2`). |
+| `baseline compare [directory]` | Compares current violations against a stored baseline (`existing`, `new`, `resolved`, `stale`, and config compatibility). |
+| `scan [directory]` | Emits source analysis, partial semantics, diagnostics, cycles, and workspace data. |
+| `graph [directory]` | Includes serialized `GraphSnapshot` in JSON; human output lists dependency edges. |
+| `search <query> [directory]` | Case-insensitive substring search of discovered symbols. |
+| `dependencies <file> [directory]` | Reachable static file dependencies (`--depth 0..100`, `--runtime-only`). |
+| `dependents <file> [directory]` | Reachable static file dependents (`--depth 0..100`, `--runtime-only`). |
+| `impact <file> [directory]` | Potential static dependents with shortest paths (`--depth 0..100`, `--runtime-only`). |
 
-File queries use workspace-relative discovered source files, accept `--depth` from 0 to 100 (defaults: 1 for dependencies/dependents, 3 for impact), and support `--runtime-only`. They follow file import and re-export edges; unresolved imports and relationships outside discovery are not traversed.
+## Exit codes and output streams
 
-Configuration and execution errors return exit code 2. Analysis with a diagnostic marked `category: "incomplete"` also returns 2 while still printing the report, including JSON when requested. `init` aborts without creating a configuration if analysis is incomplete. Enforcement and its violation exit code are not implemented. JSON schemas are preview APIs and may evolve.
+- `0`: Successful execution without blocking (`error`) violations (or with `--baseline`, zero new blocking violations).
+- `1`: Blocking (`error`) architecture violations detected (`check`, `check --baseline`, `baseline compare`).
+- `2`: Execution error, invalid configuration/CLI argument, missing/invalid baseline, unknown rule, or incomplete analysis (`category: "incomplete"`).
+
+When `--json` is passed, `stdout` emits only valid JSON; operational notices and errors use `stderr`.
