@@ -166,4 +166,34 @@ describe('workspace discovery', () => {
       'Refusing to read symlinked workspace configuration',
     );
   });
+
+  it('fails explicitly when workspace configuration exceeds the input limit', async () => {
+    const directory = await root();
+    await file(
+      directory,
+      'pnpm-workspace.yaml',
+      ' '.repeat(2 * 1024 * 1024 + 1),
+    );
+    await expect(discoverWorkspace(directory)).rejects.toThrow(
+      'Workspace configuration exceeds 2097152 byte limit',
+    );
+  });
+
+  it('fails explicitly rather than returning a partial workspace when traversal exceeds a limit', async () => {
+    const directory = await root();
+    await file(directory, 'package.json', { workspaces: ['packages/**'] });
+    await file(directory, 'packages/first/package.json', { name: 'first' });
+    await file(directory, 'packages/second/package.json', { name: 'second' });
+    await expect(
+      discoverWorkspace(directory, { maxEntries: 2 }),
+    ).rejects.toThrow(
+      'Workspace discovery exceeded maximum of 2 directory entries',
+    );
+    await expect(discoverWorkspace(directory, { maxDepth: 1 })).rejects.toThrow(
+      'Workspace discovery exceeded maximum directory depth 1',
+    );
+    await expect(
+      discoverWorkspace(directory, { maxEntries: 100_001 }),
+    ).rejects.toThrow('limits must be integers');
+  });
 });

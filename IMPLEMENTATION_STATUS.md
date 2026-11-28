@@ -2,32 +2,35 @@
 
 ## Scope and release gate
 
-ArchWeave is an initial preview. Stable v1.0.0 requires production-quality support for JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular, including framework-specific analysis, rules, graph relationships, context and impact integration, realistic fixtures, documentation, and integration tests. Detection alone does not satisfy this gate.
+ArchWeave is an initial preview. Stable v1.0.0 requires production-quality support for JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular, including framework-specific analysis, rules, graph relationships, context and impact integration, realistic fixtures, documentation, and integration tests. Detection alone does not satisfy this gate. The foundation milestone is still in progress.
 
-## Implemented in this preview
+## Working preview functionality
 
-- A pnpm TypeScript workspace, build and test tooling, initial documentation, and an extensible adapter registry.
-- Local JavaScript and TypeScript source discovery and AST scanning, `.gitignore` handling, import and selected symbol extraction, TypeScript-based module resolution, unresolved and parse diagnostics, and file-level cycle detection.
-- `scan` and `graph` CLI commands with JSON output, backed by the shared analysis engine.
-- Workspace manifest discovery and declared internal dependency candidates, with package-specific adapter selection.
-- JavaScript and TypeScript language detection and detection-only adapters for React, Next.js, Vue.js, Nuxt, NestJS, and Angular; framework matches include evidence and version constraints where available.
-- JavaScript and TypeScript fixtures and unit and integration tests, including CLI JSON tests.
+- A pnpm TypeScript workspace, development tooling, an adapter contract and registry, and per-package adapter selection.
+- JavaScript and TypeScript source discovery, nested `.gitignore` handling, syntax parsing, imports, selected symbols and exports, partial checker-backed references, resolution diagnostics, and file-level cycles. Framework adapters for React, Next.js, Vue.js, Nuxt, NestJS, and Angular provide detection only; Vue SFCs are not parsed.
+- Workspace manifest discovery and internal dependency candidates with evidence. Supported explicit workspace and path declarations can resolve package imports through selected exports and subpaths to discovered source files. Duplicate names and name-only matches remain uncertain.
+- When normal compiler resolution fails, the TypeScript checker can use that explicit-evidence workspace resolver for static imports and re-exports, enabling selected cross-package symbol references and calls. This does not provide complete cross-package semantics.
+- An in-memory directed graph and versioned snapshot covering workspace, package, file, symbol, and external dependency nodes with selected evidence-backed relationships. Module nodes are created where static import/export evidence exists; coverage is incomplete. File dependency, dependent, and potential impact queries return shortest static paths.
+- `init`, `doctor`, `scan`, `graph`, `search`, `dependencies`, `dependents`, and `impact` CLI commands. `init` only creates a basic data-only configuration; it does not infer or enforce architecture rules.
+- JavaScript, TypeScript, and multi-package fixtures, plus unit and integration tests covering portions of the above.
 
-## Limitations and pending work
+## In progress and pending
 
-- Dedicated framework semantics, entry points, relationships, validation rules, context enrichment, and framework semantic integration fixtures are not implemented. Vue single-file components are discovery candidates and are not parsed.
-- Workspace manifest references are evidence of declared dependencies, not a resolved unified workspace package graph. Cross-package analysis and package-specific and workspace-wide architecture rules remain pending.
-- MCP, architecture enforcement, impact analysis, context retrieval, incremental indexing, and drift analysis are not implemented.
-- Module resolution and static analysis are partial; unresolved references are reported rather than fabricated. There is no claim of comprehensive semantic or cross-application runtime analysis.
+- The workspace resolver does not support every package-manager and Node/TypeScript resolution feature. Export arrays, workspace aliases, and version-range validation are incomplete; name-only dependency candidates are not asserted as local imports. Cross-package symbol semantics are partial; the checker fallback does not map `require` or dynamic imports. Package links describe manifest evidence, not verified installed runtime behavior.
+- Graph and query coverage is partial: unresolved imports remain diagnostics, queries operate on discovered file import/re-export edges, and static impact does not cover all runtime behavior. IDs for symbols depend on source location. No cross-application HTTP or other runtime relationships are inferred without explicit configuration or reliable static evidence.
+- Source discovery uses fixed limits of 2 MiB per input, 100,000 entries, and directory depth 64, with diagnostics when discovery is incomplete; compiler reads are confined to the selected root. Workspace manifest/config reads and traversal have equivalent upper limits but fail explicitly when exceeded. The CLI prints partial reports and exits 2 for diagnostics marked `category: "incomplete"`; `init` aborts. This is not a complete resource or security boundary.
+- Dedicated framework semantics, entry points, rules, enriched relationships, and framework-specific context and impact are pending. Detection does not complete framework support.
+- Architecture enforcement, package-specific and workspace-wide rules, MCP, agent context retrieval, incremental indexing, drift analysis, and complete semantic analysis remain pending.
 - Cross-platform behavior beyond the tested environment, performance, package availability, and security have not received production-readiness validation. Package names are provisional; no packages have been published.
 
-## Decisions
+## Technical decisions
 
-- Compose applicable adapters per workspace package while keeping shared graph and analysis operations in the core. See [ADR 0001](docs/adr/0001-adapter-boundary.md).
-- Represent cross-application runtime relationships only when supported by explicit configuration or reliable static evidence.
+- Keep graph operations and orchestration in the framework-independent core while composing applicable adapters per package. See [ADR 0001](docs/adr/0001-adapter-boundary.md).
+- Keep evidence, unresolved cases, and workspace containment explicit; see [ADR 0002](docs/adr/0002-workspace-evidence.md).
+- Cross-application runtime relationships require explicit configuration or reliable static evidence.
 
-## Verification and next task
+## Verification and next tasks
 
-The build, typecheck, and lint passed and 25 tests passed on Windows with Node.js 22. Run `pnpm build`, `pnpm typecheck`, `pnpm test`, and `pnpm lint` from the repository root for current results.
+On Windows with Node.js 22, `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint`, and `pnpm test` passed. The test command also built all packages; 53 tests passed. Cross-platform CI and production-readiness validation remain outstanding.
 
-Next: implement workspace-aware resolution of internal package imports and a unified workspace graph, with a realistic multi-package fixture and integration tests; then build architecture rules and context/impact services on that shared graph. Continue framework work in the roadmap order and update this tracker as functionality becomes operational.
+Next: extend and validate workspace resolution and graph accuracy, implement architecture rules and useful context services, and add dedicated framework analysis in roadmap order. Keep the release gate open until all required support is operational and tested.

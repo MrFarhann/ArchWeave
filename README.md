@@ -1,14 +1,14 @@
 # ArchWeave
 
-ArchWeave is an architecture intelligence and enforcement platform in development for full-stack JavaScript and TypeScript repositories. It aims to help developers and coding agents understand dependencies, retrieve relevant context, assess impact, and enforce architecture boundaries across workspaces.
+ArchWeave is an early-preview architecture intelligence platform for full-stack JavaScript and TypeScript repositories. It is local-first and does not require an AI service, API key, or authentication. The goal is to help developers and coding agents understand dependencies, assess change impact, and protect architecture boundaries across workspaces.
 
 ## Current preview
 
-The initial local scanner discovers JavaScript and TypeScript source, extracts imports and selected symbols using the TypeScript compiler, resolves supported module references, reports unresolved references and syntax diagnostics, and finds file-level dependency cycles. It respects `.gitignore` during source discovery and does not execute analyzed source. `scan` and `graph` offer structured JSON output. Workspace discovery reads package manifests and records declared internal dependency candidates; the adapter registry selects language and framework detection adapters per package.
+The scanner discovers JavaScript and TypeScript source, parses imports and selected declarations, and uses the TypeScript compiler for partial module and semantic analysis. It reports unresolved imports and syntax diagnostics, identifies file cycles, discovers workspace packages, and composes detection adapters per package. The graph includes workspace packages, discovered files and symbols, and evidence-backed relationships. Explicit workspace declarations can resolve supported package exports to discovered source. `dependencies`, `dependents`, and `impact` query static file relationships with paths explaining results; they are not a complete runtime impact analysis.
 
-This is an early preview, not a stable release. React, Next.js, Vue.js, Nuxt, NestJS, and Angular have **detection only**: their framework semantics, rules, and graph relationships are not implemented. MCP, architecture enforcement, agent context retrieval, impact analysis, and a unified workspace package graph are also pending. Vue single-file components are discovered as candidates but are not parsed. See [implementation status](IMPLEMENTATION_STATUS.md) for details.
+React, Next.js, Vue.js, Nuxt, NestJS, and Angular currently have **framework detection only**, not dedicated framework analysis or rules. Vue single-file components are discovered but not parsed. Semantic analysis, workspace resolution, graph queries, and containment are incomplete; architecture enforcement, context retrieval, MCP, and incremental analysis remain pending. This preview is not a stable release. See [implementation status](IMPLEMENTATION_STATUS.md) for details.
 
-Stable v1.0.0 requires dedicated, tested support for JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular, including adapter composition in multi-framework workspaces. Framework detection alone is not support. The [roadmap](docs/ROADMAP.md) defines the release gate.
+Stable v1.0.0 requires dedicated, tested support for JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular, including adapter composition in multi-framework workspaces. Detection alone is not support. The [roadmap](docs/ROADMAP.md) defines the release gate.
 
 ## Run locally
 
@@ -17,18 +17,18 @@ Prerequisites: Node.js 22 or newer and pnpm 10.15.1. From the repository root:
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
-node packages/cli/dist/index.js scan fixtures/typescript --json
+node packages/cli/dist/index.js scan fixtures/monorepo --json
+node packages/cli/dist/index.js graph fixtures/monorepo --json
+node packages/cli/dist/index.js dependents packages/shared/src/index.ts fixtures/monorepo --depth 3 --json
 ```
 
-Replace the fixture path with a project directory to scan it. Use `graph` in place of `scan` for graph-oriented human-readable output; both commands accept `--json`. JSON includes source files, dependency edges, symbols, diagnostics, cycles, and workspace detection evidence. The fixture intentionally includes an unresolved import and a cycle.
-
-Run `pnpm test` for the test suite and `pnpm lint` for linting. Package names are provisional and have not been verified for npm availability; packages have not been published.
+Replace the fixture path with a project directory. `init` creates only a basic data-only configuration file; it does not configure architecture policies. See the [CLI specification](docs/CLI_SPEC.md) for commands and limitations. Run `pnpm test` and `pnpm lint` for validation. Package names are provisional and have not been verified for npm availability; packages have not been published.
 
 ## Documentation
 
-- [Product](docs/PRODUCT.md) and [architecture](docs/ARCHITECTURE.md)
-- [Specification](docs/SPECIFICATION.md) and [roadmap](docs/ROADMAP.md)
-- [CLI](docs/CLI_SPEC.md), [MCP](docs/MCP_SPEC.md), and [configuration](docs/CONFIGURATION.md)
+- [Product](docs/PRODUCT.md), [architecture](docs/ARCHITECTURE.md), and [roadmap](docs/ROADMAP.md)
+- [CLI](docs/CLI_SPEC.md), [graph schema](docs/GRAPH_SCHEMA.md), and [configuration](docs/CONFIGURATION.md)
 - [Security](docs/SECURITY.md), [testing](docs/TESTING.md), and [benchmarks](docs/BENCHMARKS.md)
+- [MCP specification](docs/MCP_SPEC.md) describes planned functionality.
 
 The project is licensed under the [MIT License](LICENSE).

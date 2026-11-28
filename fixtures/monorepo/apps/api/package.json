@@ -1,0 +1,7 @@
+{
+  "name": "api",
+  "dependencies": {
+    "@fixture/shared": "workspace:*",
+    "@nestjs/core": "^11.0.0"
+  }
+}

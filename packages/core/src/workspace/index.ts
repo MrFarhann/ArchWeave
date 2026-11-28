@@ -36,6 +36,16 @@ export interface Workspace {
   warnings: string[];
 }
 
+/** Limits may be lowered by callers; they cannot exceed the safety defaults. */
+export interface WorkspaceDiscoveryOptions {
+  maxEntries?: number;
+  maxDepth?: number;
+}
+
+const MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
+const MAX_WORKSPACE_ENTRIES = 100_000;
+const MAX_WORKSPACE_DEPTH = 64;
+
 const sections: DependencySection[] = [
   'dependencies',
   'devDependencies',
@@ -60,11 +70,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 async function readOptional(file: string): Promise<string | undefined> {
   try {
-    if ((await lstat(file)).isSymbolicLink()) {
+    const info = await lstat(file);
+    if (info.isSymbolicLink()) {
       throw new Error(
         `Refusing to read symlinked workspace configuration: ${file}`,
       );
     }
+    if (!info.isFile())
+      throw new Error(
+        `Workspace configuration must be a regular file: ${file}`,
+      );
+    if (info.size > MAX_MANIFEST_BYTES)
+      throw new Error(
+        `Workspace configuration exceeds ${MAX_MANIFEST_BYTES} byte limit: ${file}`,
+      );
     return await readFile(file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
@@ -135,21 +154,34 @@ async function workspacePatterns(
 }
 
 /** Discover package manifests without following symlinks or traversing installed dependencies. */
-async function findDirectories(root: string): Promise<string[]> {
+async function findDirectories(
+  root: string,
+  maxEntries: number,
+  maxDepth: number,
+): Promise<string[]> {
   const directories: string[] = [];
-  async function visit(relative: string): Promise<void> {
+  let entriesSeen = 0;
+  async function visit(relative: string, depth: number): Promise<void> {
     const entries = await readdir(path.join(root, relative), {
       withFileTypes: true,
     });
     entries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
     for (const entry of entries) {
+      if (++entriesSeen > maxEntries)
+        throw new Error(
+          `Workspace discovery exceeded maximum of ${maxEntries} directory entries`,
+        );
       if (!entry.isDirectory() || ignoredDirectories.has(entry.name)) continue;
       const next = relative ? `${relative}/${entry.name}` : entry.name;
+      if (depth + 1 > maxDepth)
+        throw new Error(
+          `Workspace discovery exceeded maximum directory depth ${maxDepth}: ${next}`,
+        );
       directories.push(next);
-      await visit(next);
+      await visit(next, depth + 1);
     }
   }
-  await visit('');
+  await visit('', 0);
   return directories;
 }
 
@@ -160,7 +192,22 @@ async function findDirectories(root: string): Promise<string[]> {
  */
 export async function discoverWorkspace(
   rootDirectory: string,
+  options: WorkspaceDiscoveryOptions = {},
 ): Promise<Workspace> {
+  const maxEntries = options.maxEntries ?? MAX_WORKSPACE_ENTRIES;
+  const maxDepth = options.maxDepth ?? MAX_WORKSPACE_DEPTH;
+  if (
+    !Number.isSafeInteger(maxEntries) ||
+    maxEntries < 1 ||
+    maxEntries > MAX_WORKSPACE_ENTRIES ||
+    !Number.isSafeInteger(maxDepth) ||
+    maxDepth < 0 ||
+    maxDepth > MAX_WORKSPACE_DEPTH
+  ) {
+    throw new Error(
+      'Workspace discovery limits must be integers within the allowed defaults',
+    );
+  }
   const root = path.resolve(rootDirectory);
   const rootManifest = await readManifest(root);
   const patterns = await workspacePatterns(root, rootManifest);
@@ -172,7 +219,9 @@ export async function discoverWorkspace(
     .map((pattern) =>
       picomatch(pattern.slice(1).replace(/^\.\//, ''), { dot: true }),
     );
-  const directories = patterns.length ? await findDirectories(root) : [];
+  const directories = patterns.length
+    ? await findDirectories(root, maxEntries, maxDepth)
+    : [];
   const candidates = directories.filter(
     (directory) =>
       included.some((match) => match(directory)) &&
@@ -223,6 +272,15 @@ export async function discoverWorkspace(
         if (typeof specifier !== 'string' || matches?.length !== 1) continue;
         const target = matches[0];
         if (!target || target === entry) continue;
+        if (specifier.startsWith('workspace:')) {
+          const range = specifier.slice('workspace:'.length);
+          if (range.startsWith('.')) {
+            if (path.resolve(entry.path, range) !== target.path) continue;
+          } else if (!/^(?:\*|[~^](?:\d.*)?|\d.*)$/.test(range)) {
+            // Workspace aliases can point to a differently named package.
+            continue;
+          }
+        }
         // File/link protocols may explicitly point elsewhere despite a matching name.
         if (/^(?:file|link):/.test(specifier)) {
           const targetPath = path.resolve(
@@ -254,3 +312,5 @@ export async function discoverWorkspace(
   }
   return { root, packages: entries, warnings };
 }
+
+export * from './resolve.js';

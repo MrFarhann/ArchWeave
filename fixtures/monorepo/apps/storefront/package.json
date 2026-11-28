@@ -1,0 +1,8 @@
+{
+  "name": "storefront",
+  "dependencies": {
+    "@fixture/shared": "workspace:*",
+    "@fixture/ui": "^1.0.0",
+    "next": "^15.0.0"
+  }
+}
