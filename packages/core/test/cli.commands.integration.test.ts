@@ -31,8 +31,8 @@ describe('CLI project commands', () => {
     writeFileSync(path.join(dir, 'index.ts'), 'export const hello = 1;');
     const first = run('init', dir, '--json');
     expect(first.status, first.stderr).toBe(0);
-    expect(realpathSync(JSON.parse(first.stdout).config)).toBe(
-      realpathSync(path.join(dir, 'archweave.config.json')),
+    expect(realpathSync.native(JSON.parse(first.stdout).config)).toBe(
+      realpathSync.native(path.join(dir, 'archweave.config.json')),
     );
     const saved = readFileSync(path.join(dir, 'archweave.config.json'), 'utf8');
     const second = run('init', dir, '--json');

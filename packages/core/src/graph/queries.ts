@@ -29,10 +29,10 @@ export function queryFileDependencies(
     throw new Error('Depth must be an integer between 0 and 100');
   // Canonicalize both sides: the same workspace may be addressed through a
   // directory symlink (including a system temporary-directory alias).
-  const workspaceRoot = realpathSync(root);
+  const workspaceRoot = realpathSync.native(root);
   let absolute: string;
   try {
-    absolute = realpathSync(path.resolve(root, file));
+    absolute = realpathSync.native(path.resolve(root, file));
   } catch {
     throw new Error(`File was not discovered: ${file}`);
   }
