@@ -23,11 +23,9 @@ describe('project analysis integration', () => {
     expect(alias).toBeDefined();
     expect(alias?.kind).toBe('type-import');
     expect(alias?.resolution).toBe('resolved');
-    expect(alias?.to?.replaceAll('\\', '/')).toContain(
-      'src/domain/customer.ts',
-    );
-    expect(relative?.to?.replaceAll('\\', '/')).toContain('src/greeting.ts');
-    expect(dynamic?.to?.replaceAll('\\', '/')).toContain('src/report.ts');
+    expect(alias?.to).toBe('src/domain/customer.ts');
+    expect(relative?.to).toBe('src/greeting.ts');
+    expect(dynamic?.to).toBe('src/report.ts');
     expect(dynamic?.kind).toBe('dynamic-import');
     expect(result.symbols.some((symbol) => symbol.name === 'Customer')).toBe(
       true,
@@ -51,7 +49,7 @@ describe('project analysis integration', () => {
       (edge) => edge.specifier === './service',
     );
 
-    expect(dependency?.to?.replaceAll('\\', '/')).toContain('service.js');
+    expect(dependency?.to).toBe('service.js');
     expect(dependency?.kind).toBe('require');
   });
 

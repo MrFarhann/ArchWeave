@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -25,8 +31,8 @@ describe('CLI project commands', () => {
     writeFileSync(path.join(dir, 'index.ts'), 'export const hello = 1;');
     const first = run('init', dir, '--json');
     expect(first.status, first.stderr).toBe(0);
-    expect(JSON.parse(first.stdout).config).toBe(
-      path.join(dir, 'archweave.config.json'),
+    expect(realpathSync(JSON.parse(first.stdout).config)).toBe(
+      realpathSync(path.join(dir, 'archweave.config.json')),
     );
     const saved = readFileSync(path.join(dir, 'archweave.config.json'), 'utf8');
     const second = run('init', dir, '--json');

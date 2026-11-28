@@ -31,6 +31,6 @@ ArchWeave is an initial preview. Stable v1.0.0 requires production-quality suppo
 
 ## Verification and next tasks
 
-On Windows with Node.js 22, `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint`, and `pnpm test` passed. The test command also built all packages; 53 tests passed. Cross-platform CI and production-readiness validation remain outstanding.
+For the cross-platform CI reliability changes, `pnpm build`, `pnpm typecheck`, `pnpm lint`, and `pnpm test` passed locally on Windows with Node.js 22; 54 tests passed. The previous GitHub Actions run failed on macOS and canceled Windows. The updated workflow has not yet run on GitHub Actions, so Linux, macOS, and Windows CI success remains unverified. Production-readiness validation also remains outstanding.
 
 Next: extend and validate workspace resolution and graph accuracy, implement architecture rules and useful context services, and add dedicated framework analysis in roadmap order. Keep the release gate open until all required support is operational and tested.

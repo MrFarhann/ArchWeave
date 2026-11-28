@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import {
   DirectedGraph,
@@ -26,8 +27,16 @@ export function queryFileDependencies(
 ): FileDependencyResult {
   if (!Number.isSafeInteger(depth) || depth < 0 || depth > 100)
     throw new Error('Depth must be an integer between 0 and 100');
-  const absolute = path.resolve(root, file);
-  const relative = path.relative(root, absolute);
+  // Canonicalize both sides: the same workspace may be addressed through a
+  // directory symlink (including a system temporary-directory alias).
+  const workspaceRoot = realpathSync(root);
+  let absolute: string;
+  try {
+    absolute = realpathSync(path.resolve(root, file));
+  } catch {
+    throw new Error(`File was not discovered: ${file}`);
+  }
+  const relative = path.relative(workspaceRoot, absolute);
   if (
     !relative ||
     relative === '..' ||
