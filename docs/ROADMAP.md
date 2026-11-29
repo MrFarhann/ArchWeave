@@ -14,6 +14,6 @@
    - DI relationships, service/component boundaries, NgModule and standalone component relationships.
 7. **Production readiness**: Validated security audit, incremental analysis/caching, npm packaging, benchmarks, and cross-platform release validation.
 
-After Phase 3, the next core milestone is incremental indexing, persistent analysis sessions, versioned architecture snapshots, and drift detection. Acceptance requires changed/added/deleted file and configuration invalidation, results equivalent to a full scan, validated cache recovery, and explainable snapshot comparisons. These capabilities remain planned.
+Phase 4 begins with bounded, point-in-time in-memory freshness verification and automatic full refresh for MCP. Incremental indexing, persistent caching, watching, versioned architecture snapshots, and drift detection remain planned. Acceptance requires changed/added/deleted file and configuration invalidation, results equivalent to a full scan, validated cache recovery, and explainable snapshot comparisons.
 
 Stable v1.0.0 requires all eight named language/framework adapters (JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular) to provide full discovery, AST/semantic analysis, enriched graphs, entry points, rules, realistic fixtures, tests, and documentation. Detection alone does not satisfy the release gate. See [implementation status](../IMPLEMENTATION_STATUS.md).

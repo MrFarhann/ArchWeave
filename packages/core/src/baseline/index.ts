@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { isSensitiveComponent } from '../discovery/source-files.js';
 import type { ArchitectureCheckResult } from '../rules/engine.js';
 import type { RuleSeverity, RuleViolation } from '../rules/types.js';
 import { isPlainObject } from '../rules/schema.js';
@@ -65,10 +66,10 @@ function validateBaselineRelativePath(relativePath: string): string {
     path.win32.isAbsolute(normalized) ||
     normalized
       .split('/')
-      .some((part) => part === '..' || part.toLowerCase().startsWith('.env'))
+      .some((part) => part === '..' || isSensitiveComponent(part))
   ) {
     throw new Error(
-      `Invalid baseline path "${relativePath}": must remain within workspace root and not target .env files`,
+      `Invalid baseline path "${relativePath}": must remain within workspace root and not target sensitive paths such as .env`,
     );
   }
   return path.posix.normalize(normalized);
@@ -244,6 +245,11 @@ export async function readBaseline(
     }
     const actual = realpathSync.native(file);
     assertContainedPath(root, actual);
+    if (
+      path.relative(root, actual).split(path.sep).some(isSensitiveComponent)
+    ) {
+      throw new Error(`Baseline must not target sensitive paths: ${file}`);
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(await readFile(actual, 'utf8'));

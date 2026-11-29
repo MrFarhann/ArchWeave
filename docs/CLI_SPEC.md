@@ -26,6 +26,8 @@ The CLI calls shared `@archweave/core` services without duplicating analysis log
 
 `check` also supports exactly one of `--changed`, `--staged`, or `--base <ref>`. Git selects paths; rule evaluation and exit status still use the **current working tree**, not the staged index or historical commit. Changed-file findings include direct and static-dependent reasons; they are not necessarily new. New findings are reported only relative to a compatible, complete architecture baseline; without one, the change report uses `null` for introduced violations. `changesFullyAssessed` describes current graph coverage for selected, non-redacted paths; `accepted` is `null` if paths are redacted, deleted, renamed, or otherwise absent from that graph, unless a known blocking failure already gives `false`. Staged acceptance is unavailable. Sensitive Git paths are redacted with a count. Deleted or renamed-from files may lack current graph impact.
 
+`index`, `cache`, `watch`, `snapshot`, and `drift` commands are not implemented. The in-memory MCP freshness check performs full analysis when a fingerprint changes; it is not an incremental index or persistent cache.
+
 ## Exit codes and output streams
 
 - `0`: Successful execution without blocking (`error`) violations (or with `--baseline`, zero new blocking violations).

@@ -574,6 +574,43 @@ export function buildContext(
         `${file}: ${ruleId} (${sliceSetting.severity}), resolved imports to distinct ${ruleId === 'no-cross-feature-imports' ? 'feature slices' : 'domains'} are checked${ruleId === 'no-cross-feature-imports' ? '; files in different known layers are exempt' : ''}${opts.ignoreTypeOnly ? '; type-only imports exempt' : ''}${opts.allowPublicApi ? '; non-internal public API targets exempt' : ''}${opts.allow.length ? '; explicit slice-pair exceptions configured' : ''}`,
       );
     }
+    const external = rules?.get('restricted-external-dependencies');
+    if (external && external.severity !== 'off') {
+      const opts = external.options as {
+        disallow: readonly {
+          package: string;
+          from?: readonly string[];
+          allowTypeOnly?: boolean;
+        }[];
+        allowOnly: readonly {
+          from: readonly string[];
+          packages: readonly string[];
+          allowTypeOnly?: boolean;
+        }[];
+        ignoreTypeOnly: boolean;
+      };
+      const applies = (selectors: readonly string[] | undefined) =>
+        !selectors ||
+        selectors.some((selector) =>
+          matchesArchitectureSelector(cls, selector),
+        );
+      const exemption = (allowTypeOnly: boolean | undefined) =>
+        opts.ignoreTypeOnly || allowTypeOnly
+          ? '; type-only imports exempt'
+          : '';
+      for (const restriction of opts.disallow) {
+        if (!applies(restriction.from)) continue;
+        constraints.add(
+          `${file}: restricted-external-dependencies (${external.severity}), disallow ${restriction.package}${exemption(restriction.allowTypeOnly)}`,
+        );
+      }
+      for (const restriction of opts.allowOnly) {
+        if (!applies(restriction.from)) continue;
+        constraints.add(
+          `${file}: restricted-external-dependencies (${external.severity}), allow only ${restriction.packages.join(', ') || 'no external packages'}${exemption(restriction.allowTypeOnly)}`,
+        );
+      }
+    }
   }
   for (const constraint of [...constraints].sort()) {
     result.boundaryConstraints.push(constraint);

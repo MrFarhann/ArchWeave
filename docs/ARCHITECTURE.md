@@ -14,7 +14,7 @@ Structural detection (`inspectArchitectureCandidates`) is strictly separated fro
 
 ## Agent services
 
-The core exposes deterministic context ranking, location and similar-module suggestions, change reports, and managed agent guidance. CLI and the read-only MCP package call the same services. MCP keeps a caller-owned in-memory analysis session; `refresh_project` performs a full rescan, while reused snapshots are explicitly unverified. There is no file watcher or persistent incremental index. Context uses configured policy classification but only reports a subset of policy constraints; ranking and impact depend on incomplete static evidence.
+The core exposes deterministic context ranking, location and similar-module suggestions, change reports, and managed agent guidance. CLI and the read-only MCP package call the same services. MCP keeps a caller-owned in-memory analysis session, verifies a bounded filesystem fingerprint before reuse, and performs a full rescan when it changes. `refresh_project` forces a full rescan; unverifiable results are rejected by MCP. This is point-in-time verification, not a filesystem lock. There is no file watcher or persistent incremental index. Context uses configured policy classification but only reports a subset of policy constraints; ranking and impact depend on incomplete static evidence.
 
 Git-aware reports select changed paths from Git but validate the current working tree. They distinguish current findings affecting those paths from newly introduced findings, which are only known relative to a compatible architecture baseline. See [ADR 0004](adr/0004-agent-intelligence.md).
 

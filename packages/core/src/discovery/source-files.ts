@@ -43,6 +43,9 @@ export function isSensitiveComponent(value: string): boolean {
   return (
     name.startsWith('.env') ||
     [
+      '.git',
+      '.hg',
+      '.svn',
       '.ssh',
       '.gnupg',
       '.npmrc',

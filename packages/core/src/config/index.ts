@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { lstat, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { isSensitiveComponent } from '../discovery/source-files.js';
 import {
   ARCHITECTURE_PRESETS,
   NAMING_STYLES,
@@ -595,12 +596,10 @@ function validateRelativeWorkspacePath(raw: unknown, label: string): string {
   if (
     path.posix.isAbsolute(value) ||
     path.win32.isAbsolute(value) ||
-    value
-      .split('/')
-      .some((part) => part === '..' || part.toLowerCase().startsWith('.env'))
+    value.split('/').some((part) => part === '..' || isSensitiveComponent(part))
   ) {
     throw new Error(
-      `Invalid configuration (${label}): path must stay inside the workspace and not target .env files`,
+      `Invalid configuration (${label}): path must stay inside the workspace and not target sensitive paths`,
     );
   }
   return path.posix.normalize(value);
@@ -754,7 +753,8 @@ export async function readProjectConfig(
     if (
       actualRel === '..' ||
       actualRel.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(actualRel)
+      path.isAbsolute(actualRel) ||
+      actualRel.split(path.sep).some(isSensitiveComponent)
     ) {
       throw new Error(`Configuration resolves outside workspace root: ${file}`);
     }

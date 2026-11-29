@@ -290,6 +290,73 @@ describe('agent context retrieval', () => {
     ).toBe(false);
   });
 
+  it('reports scoped external dependency restrictions using effective per-file policy', async () => {
+    const root = fixture();
+    const configPath = path.join(root, 'archweave.config.json');
+    const config = JSON.parse(readFileSync(configPath, 'utf8'));
+    config.rules['restricted-external-dependencies'] = [
+      'warn',
+      {
+        disallow: [
+          'globally-blocked',
+          {
+            package: 'feature-only',
+            from: 'feature',
+            allowTypeOnly: true,
+            message: 'private-message',
+          },
+          { package: 'other-only', from: 'other' },
+        ],
+        allowOnly: [{ from: 'feature', packages: ['approved', '@scope/*'] }],
+      },
+    ];
+    config.overrides[0].rules['restricted-external-dependencies'] = 'off';
+    writeFileSync(configPath, JSON.stringify(config));
+    writeFileSync(
+      path.join(root, 'packages/app/src/feature/active.ts'),
+      'export const active = 1;',
+    );
+    const report = await checkWorkspace(root);
+    const result = buildContext(report, {
+      root,
+      targetFiles: [
+        'packages/app/src/feature/active.ts',
+        'packages/app/src/feature/refund.ts',
+        'packages/app/src/shared/payment.ts',
+      ],
+      traversalDepth: 0,
+      includeTests: false,
+      maxTokens: 16000,
+    });
+    const active = 'packages/app/src/feature/active.ts';
+    const shared = 'packages/app/src/shared/payment.ts';
+    expect(result.boundaryConstraints).toEqual(
+      expect.arrayContaining([
+        `${active}: restricted-external-dependencies (warn), disallow globally-blocked`,
+        `${active}: restricted-external-dependencies (warn), disallow feature-only; type-only imports exempt`,
+        `${active}: restricted-external-dependencies (warn), allow only approved, @scope/*`,
+        `${shared}: restricted-external-dependencies (warn), disallow globally-blocked`,
+      ]),
+    );
+    expect(
+      result.boundaryConstraints.some((item) => item.includes('other-only')),
+    ).toBe(false);
+    expect(
+      result.boundaryConstraints.some((item) =>
+        item.startsWith(
+          'packages/app/src/feature/refund.ts: restricted-external-dependencies',
+        ),
+      ),
+    ).toBe(false);
+    expect(
+      result.boundaryConstraints.some(
+        (item) =>
+          item.startsWith(`${shared}:`) && item.includes('feature-only'),
+      ),
+    ).toBe(false);
+    expect(JSON.stringify(result)).not.toContain('private-message');
+  });
+
   it('ranks targets, lexical matches, and confirmed dependencies deterministically with explanations', async () => {
     const root = fixture();
     const request = {

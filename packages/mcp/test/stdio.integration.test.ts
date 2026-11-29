@@ -13,6 +13,94 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { describe, expect, it } from 'vitest';
 
 describe('MCP stdio integration', () => {
+  it('automatically refreshes findings and never accepts staged contents it did not analyze', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-mcp-fresh-'));
+    const source = path.join(root, 'index.ts');
+    const config = path.join(root, 'archweave.config.json');
+    writeFileSync(
+      config,
+      JSON.stringify({
+        schemaVersion: 1,
+        rules: { 'no-unresolved-imports': 'error' },
+      }),
+    );
+    writeFileSync(source, 'export const value = 1;\n');
+    execFileSync('git', ['init', '-q', root], { stdio: 'ignore' });
+    const client = new Client({ name: 'archweave-test', version: '1.0.0' });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [path.resolve('packages/mcp/dist/stdio.js'), root],
+      stderr: 'pipe',
+    });
+    try {
+      await client.connect(transport);
+      expect(
+        (await client.callTool({ name: 'get_violations', arguments: {} }))
+          .structuredContent,
+      ).toMatchObject({ summary: { passed: true } });
+      writeFileSync(source, "import './missing';\nexport const value = 1;\n");
+      expect(
+        (await client.callTool({ name: 'get_violations', arguments: {} }))
+          .structuredContent,
+      ).toMatchObject({
+        analysis: { freshness: 'freshly-analyzed' },
+        violations: { total: 1 },
+        summary: { passed: false },
+      });
+      execFileSync('git', ['-C', root, 'add', 'index.ts']);
+      writeFileSync(source, 'export const value = 1;\n');
+      const staged = await client.callTool({
+        name: 'validate_changes',
+        arguments: { mode: 'staged' },
+      });
+      expect(staged.structuredContent).toMatchObject({
+        accepted: null,
+        currentViolations: { total: 0 },
+        limitations: expect.arrayContaining([
+          expect.stringContaining('Staged content was not analyzed'),
+        ]),
+      });
+      writeFileSync(source, "import './missing';\nexport const value = 1;\n");
+      writeFileSync(
+        config,
+        JSON.stringify({
+          schemaVersion: 1,
+          rules: { 'no-unresolved-imports': 'off' },
+        }),
+      );
+      expect(
+        (await client.callTool({ name: 'get_violations', arguments: {} }))
+          .structuredContent,
+      ).toMatchObject({
+        analysis: { freshness: 'freshly-analyzed' },
+        violations: { total: 0 },
+      });
+      rmSync(source);
+      expect(
+        (await client.callTool({ name: 'get_project_overview', arguments: {} }))
+          .structuredContent,
+      ).toMatchObject({
+        files: 0,
+        analysis: { freshness: 'freshly-analyzed' },
+      });
+      // A directory beyond the verification depth limit must fail closed instead of
+      // returning the previous, apparently current, zero-file overview.
+      mkdirSync(path.join(root, ...Array<string>(66).fill('d')), {
+        recursive: true,
+      });
+      const unverifiable = await client
+        .callTool({ name: 'get_project_overview', arguments: {} })
+        .catch(() => ({ isError: true }));
+      expect(unverifiable.isError).toBe(true);
+      expect(
+        'structuredContent' in unverifiable && unverifiable.structuredContent,
+      ).toBeFalsy();
+    } finally {
+      await client.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30000);
+
   it('runs the CLI initialization and real MCP violation-to-fix workflow', async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-mcp-e2e-'));
     const cli = path.resolve('packages/cli/dist/index.js');
@@ -60,7 +148,6 @@ describe('MCP stdio integration', () => {
         featureA,
         "import { b } from '../b/index.js';\nexport const a = b;\n",
       );
-      await client.callTool({ name: 'refresh_project', arguments: {} });
       const impact = await client.callTool({
         name: 'analyze_impact',
         arguments: { file: 'src/features/b/index.ts' },
@@ -89,7 +176,6 @@ describe('MCP stdio integration', () => {
         violationsAffectingChanges: { total: expect.any(Number) },
       });
       writeFileSync(featureA, 'export const a = 1;\n');
-      await client.callTool({ name: 'refresh_project', arguments: {} });
       expect(
         (await client.callTool({ name: 'get_violations', arguments: {} }))
           .structuredContent,
@@ -237,7 +323,7 @@ describe('MCP stdio integration', () => {
         });
         expect(found.structuredContent).toMatchObject({
           symbols: { total: 1 },
-          analysis: { freshness: 'not-verified' },
+          analysis: { freshness: 'fresh' },
         });
         const dependencies = await client.callTool({
           name: 'get_dependencies',
@@ -259,7 +345,7 @@ describe('MCP stdio integration', () => {
               expect.objectContaining({ file: 'helper.ts' }),
             ]),
           },
-          analysis: { freshness: 'not-verified' },
+          analysis: { freshness: 'fresh' },
         });
         const shallow = await client.callTool({
           name: 'get_context_pack',
@@ -471,13 +557,13 @@ describe('MCP stdio integration', () => {
           .catch(() => ({ isError: true }));
         expect(invalidLimit.isError).toBe(true);
         writeFileSync(path.join(root, 'new.ts'), 'export const added = 1;\n');
-        const stale = await client.callTool({
+        const updated = await client.callTool({
           name: 'get_project_overview',
           arguments: {},
         });
-        expect(stale.structuredContent).toMatchObject({
-          files: 2,
-          analysis: { freshness: 'not-verified' },
+        expect(updated.structuredContent).toMatchObject({
+          files: 3,
+          analysis: { freshness: 'freshly-analyzed' },
         });
         const refresh = await client.callTool({
           name: 'refresh_project',
@@ -491,7 +577,6 @@ describe('MCP stdio integration', () => {
           path.join(root, 'new.ts'),
           "import './missing';\nexport const added = 1;\n",
         );
-        await client.callTool({ name: 'refresh_project', arguments: {} });
         const ruleList = await client.callTool({
           name: 'get_rules',
           arguments: { limit: 100 },
@@ -560,7 +645,6 @@ describe('MCP stdio integration', () => {
           path.join(root, 'new.ts'),
           "import './missing';\nimport './another-missing';\nexport const added = 1;\n",
         );
-        await client.callTool({ name: 'refresh_project', arguments: {} });
         const baselined = await client.callTool({
           name: 'validate_changes',
           arguments: { mode: 'changed', useBaseline: true, limit: 30 },
@@ -570,14 +654,13 @@ describe('MCP stdio integration', () => {
           currentViolations: { total: 2 },
           baseline: {
             basis: 'architecture-baseline',
-            verification: 'unverified-session-snapshot',
+            verification: 'analysis-verified-baseline-read-at-call-time',
             compatible: true,
             counts: { existing: 1, new: 1, resolved: 0, stale: 0 },
           },
         });
         expect(JSON.stringify(baselined)).not.toContain('Unresolved module:');
         writeFileSync(path.join(root, 'new.ts'), 'export const added = 1;\n');
-        await client.callTool({ name: 'refresh_project', arguments: {} });
         const fixed = await client.callTool({
           name: 'get_violations',
           arguments: {},

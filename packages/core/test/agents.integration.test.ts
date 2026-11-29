@@ -116,6 +116,13 @@ describe('agent guidance synchronization', () => {
     ]) {
       expect(plan.changes[1].after).toContain(capability);
     }
+    for (const change of plan.changes) {
+      expect(change.after).toContain('freshness and completeness');
+      expect(change.after).toContain(
+        'select Git paths but evaluate the working tree',
+      );
+      expect(change.after).toContain('staged or historical contents');
+    }
     await applyAgentSync(plan);
     expect(await readFile(path.join(root, 'AGENTS.md'), 'utf8')).toContain(
       '# Human\nFollow this.\n',

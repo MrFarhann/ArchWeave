@@ -1,11 +1,22 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AnalysisSession } from '../src/session/index.js';
+import { FrameworkAdapterRegistry } from '../src/frameworks/index.js';
+import { readBaseline } from '../src/baseline/index.js';
+import { readProjectConfig } from '../src/config/index.js';
 
 describe('workspace analysis session', () => {
-  it('coalesces refreshes and labels cached data unverified until explicitly refreshed', async () => {
+  it('coalesces refreshes, verifies unchanged inputs, and refreshes additions', async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-session-'));
     try {
       writeFileSync(path.join(root, 'first.ts'), 'export const first = 1;');
@@ -14,16 +25,186 @@ describe('workspace analysis session', () => {
         session.refresh(),
         session.refresh(),
       ]);
-      expect(first.report).toBe(concurrent.report);
+      expect(first.report).toEqual(concurrent.report);
+      expect(first.report).not.toBe(concurrent.report);
       expect(first.freshness).toBe('freshly-analyzed');
       expect(first.complete).toBe(true);
+      const unchanged = await session.getSnapshot();
+      expect(unchanged.freshness).toBe('fresh');
+      expect(unchanged.report).toEqual(first.report);
       writeFileSync(path.join(root, 'second.ts'), 'export const second = 2;');
       const cached = await session.getSnapshot();
-      expect(cached.freshness).toBe('not-verified');
-      expect(cached.report.analysis.files).not.toContain('second.ts');
+      expect(cached.freshness).toBe('freshly-analyzed');
+      expect(cached.report.analysis.files).toContain('second.ts');
       const refreshed = await session.refresh();
       expect(refreshed.report.analysis.files).toContain('second.ts');
       expect(refreshed.freshness).toBe('freshly-analyzed');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('isolates cached and concurrent reports from caller mutation', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-session-'));
+    try {
+      writeFileSync(path.join(root, 'first.ts'), 'export const first = 1;');
+      const session = new AnalysisSession(root);
+      const [first, concurrent] = await Promise.all([
+        session.refresh(),
+        session.refresh(),
+      ]);
+      first.report.analysis.files.length = 0;
+      first.report.check.summary.passed = false;
+      expect(concurrent.report.analysis.files).toEqual(['first.ts']);
+      const later = await session.getSnapshot();
+      expect(later.freshness).toBe('fresh');
+      expect(later.report.analysis.files).toEqual(['first.ts']);
+      expect(later.report.check.summary.passed).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('verifies unrelated oversized files and notices shrinking source into the readable range', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-session-'));
+    try {
+      const large = Buffer.alloc(4 * 1024 * 1024 + 1);
+      writeFileSync(path.join(root, 'asset.bin'), large);
+      writeFileSync(path.join(root, 'large.ts'), large);
+      const session = new AnalysisSession(root);
+      const first = await session.getSnapshot();
+      expect(first.freshness).toBe('freshly-analyzed');
+      expect(first.complete).toBe(false);
+      expect((await session.getSnapshot()).freshness).toBe('fresh');
+      writeFileSync(path.join(root, 'large.ts'), 'export const available = 1;');
+      const after = await session.getSnapshot();
+      expect(after.freshness).toBe('freshly-analyzed');
+      expect(after.complete).toBe(true);
+      expect(after.report.analysis.files).toContain('large.ts');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('detects same-size source edits with restored timestamps, renames and deletions', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-session-'));
+    try {
+      const source = path.join(root, 'first.ts');
+      writeFileSync(source, 'export const first = 1;');
+      const session = new AnalysisSession(root);
+      const original = await session.getSnapshot();
+      const timestamp = statSync(source);
+      writeFileSync(source, 'export const first = 2;');
+      utimesSync(source, timestamp.atime, timestamp.mtime);
+      const edited = await session.getSnapshot();
+      expect(edited.freshness).toBe('freshly-analyzed');
+      expect(edited.report).not.toBe(original.report);
+      renameSync(source, path.join(root, 'renamed.ts'));
+      expect((await session.getSnapshot()).report.analysis.files).toEqual([
+        'renamed.ts',
+      ]);
+      rmSync(path.join(root, 'renamed.ts'));
+      expect((await session.getSnapshot()).report.analysis.files).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('does not verify an analysis when an adapter observes a changing workspace', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-session-'));
+    try {
+      writeFileSync(path.join(root, 'first.ts'), 'export const first = 1;');
+      let changed = false;
+      const adapters = new FrameworkAdapterRegistry([
+        {
+          id: 'test',
+          detect() {
+            if (!changed) {
+              changed = true;
+              writeFileSync(
+                path.join(root, 'added.ts'),
+                'export const added = 1;',
+              );
+            }
+            return undefined;
+          },
+          discoverFiles: () => [],
+        },
+      ]);
+      const session = new AnalysisSession(
+        root,
+        { adapterRegistry: adapters },
+        { registriesAreStable: true },
+      );
+      expect((await session.refresh()).freshness).toBe('not-verified');
+      const retried = await session.getSnapshot();
+      expect(retried.freshness).toBe('freshly-analyzed');
+      expect(retried.report.analysis.files).toContain('added.ts');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('refreshes when manifests, ignores or extensionless explicit configuration change', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-session-'));
+    try {
+      writeFileSync(path.join(root, 'package.json'), '{"name":"before"}');
+      writeFileSync(path.join(root, 'policy'), '{"schemaVersion":1}');
+      writeFileSync(path.join(root, 'a.ts'), 'export const a = 1;');
+      const session = new AnalysisSession(root, { configFile: 'policy' });
+      const initial = await session.getSnapshot();
+      writeFileSync(path.join(root, 'package.json'), '{"name":"after"}');
+      const manifest = await session.getSnapshot();
+      expect(manifest.report).not.toBe(initial.report);
+      expect(manifest.report.workspace.packages[0]?.name).toBe('after');
+      writeFileSync(path.join(root, '.gitignore'), 'a.ts\n');
+      expect((await session.getSnapshot()).report.analysis.files).toEqual([]);
+      writeFileSync(
+        path.join(root, 'policy'),
+        '{"schemaVersion":1,"exclude":["*.ts"]}',
+      );
+      expect((await session.getSnapshot()).freshness).toBe('freshly-analyzed');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('does not read sensitive paths through configuration, baselines, or TypeScript extends', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-session-'));
+    try {
+      mkdirSync(path.join(root, '.git'));
+      writeFileSync(
+        path.join(root, '.git', 'policy.json'),
+        '{"compilerOptions":{}}',
+      );
+      writeFileSync(path.join(root, 'credentials.json'), '{"schemaVersion":1}');
+      await expect(
+        readProjectConfig(root, { configFile: '.git/policy.json' }),
+      ).rejects.toThrow();
+      await expect(
+        readProjectConfig(root, { configFile: 'credentials.json' }),
+      ).rejects.toThrow();
+      await expect(readBaseline(root, '.git/policy.json')).rejects.toThrow();
+      await expect(readBaseline(root, 'credentials.json')).rejects.toThrow();
+      writeFileSync(
+        path.join(root, 'tsconfig.json'),
+        '{"extends":"./.git/policy.json"}',
+      );
+      writeFileSync(path.join(root, 'a.ts'), 'export const a = 1;');
+      const result = await new AnalysisSession(root).getSnapshot();
+      expect(result.complete).toBe(false);
+      expect(result.report.analysis.diagnostics).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ category: 'incomplete' }),
+        ]),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('does not certify caller-supplied mutable registries without an attestation', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-session-'));
+    try {
+      writeFileSync(path.join(root, 'a.ts'), 'export const a = 1;');
+      const session = new AnalysisSession(root, {
+        adapterRegistry: new FrameworkAdapterRegistry(),
+      });
+      expect((await session.refresh()).freshness).toBe('not-verified');
+      expect((await session.getSnapshot()).freshness).toBe('not-verified');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
