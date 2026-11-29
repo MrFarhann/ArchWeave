@@ -5,7 +5,9 @@ ArchWeave uses a data-only JSON configuration file (`archweave.config.json`) at 
 ## Security and validation bounds
 
 - Must be a regular, non-symlinked file inside the canonical workspace root (`64 KiB` maximum).
-- Rejects unknown configuration keys, unknown rule IDs, invalid severities, invalid option schemas, out-of-range integers, unsafe/invalid regexes, and baseline paths that escape the workspace or target `.env*`.
+- Rejects unknown configuration keys, unknown rule IDs, invalid severities, invalid option schemas, out-of-range integers, invalid or unsupported RE2 naming regexes, and baseline paths that escape the workspace or target `.env*`.
+
+Naming regexes use [RE2 syntax](https://github.com/google/re2/wiki/Syntax), not all JavaScript `RegExp` syntax. Lookahead, lookbehind, and backreferences are unsupported and produce an explicit configuration error. Matching searches for a substring unless the pattern is anchored. Existing JavaScript patterns should be reviewed when migrating; syntax and edge-case semantics can differ.
 
 ## Supported fields
 

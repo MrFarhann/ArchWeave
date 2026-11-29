@@ -16,6 +16,7 @@
     "@archweave/core": "workspace:*",
     "commander": "^14.0.0",
     "@archweave/language-adapters": "workspace:*",
-    "@archweave/framework-adapters": "workspace:*"
+    "@archweave/framework-adapters": "workspace:*",
+    "@archweave/mcp": "workspace:*"
   }
 }

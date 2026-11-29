@@ -1,18 +1,18 @@
-# MCP specification (Phase 3 Planned)
+# MCP server
 
-**Status**: Public TypeScript contracts are defined in `@archweave/core` (`src/contracts/phase3.ts`). The MCP server (`@archweave/mcp`) and Agent Context Engine are **not yet implemented** and are targeted as the next milestone (Phase 3).
+ArchWeave's preview stdio server is read-only and calls shared core services. After building, start it with `node packages/cli/dist/index.js mcp serve <workspace>`. The process uses stdout for the MCP protocol; do not send other output there.
 
-## Planned Phase 3 capabilities
+For Codex, build ArchWeave and register the local server using absolute paths (replace the placeholders for your installation and target workspace):
 
-1. **MCP Server (`@archweave/mcp`)**: Local stdio MCP server exposing shared `@archweave/core` intelligence (never duplicating core analysis or rule evaluation).
-2. **Agent Context Engine**: Architecture-aware context retrieval returning bounded, scored `ContextBundle` payloads (`ContextRetrievalRequest`, `ContextFileEntry`, active boundary constraints).
-3. **Impact analysis over MCP**: Exposes static dependency/dependent paths and architectural boundary impact for candidate edits.
-4. **Agent instruction & `AGENTS.md` synchronization**: Generates deterministic architecture constraints (`AgentInstructionSyncPlan`) derived from `archweave.config.json` and workspace packages.
-5. **Agent Skills generation**: Emits package-scoped agent skill specs (`AgentSkillGenerationSpec`) encoding layer/boundary rules and verification commands.
-6. **Post-modification validation**: Evaluates agent edits (`PostModificationValidationReport`) against `archweave check` / baseline rules to catch introduced violations immediately.
+```bash
+codex mcp add archweave -- node "/absolute/path/to/ArchWeave/packages/cli/dist/index.js" mcp serve "/absolute/path/to/workspace"
+codex mcp list
+```
 
-## Security invariants
+Codex's [official MCP configuration guide](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) documents the `codex mcp add <name> -- <stdio command>` form and `config.toml` alternatives. Adapt path syntax for your operating system. This command configures a client; it does not publish or install an npm package.
 
-- All responses must be bounded, explainable, and restricted to the canonical workspace root (`realpathSync.native` containment).
-- Repository files, comments, and configurations remain untrusted data, never agent instructions.
-- Consult [implementation status](../IMPLEMENTATION_STATUS.md) for current implementation state.
+The 19 tools are `refresh_project`, `get_project_overview`, `get_workspace_packages`, `get_frameworks`, `get_architecture`, `get_rules`, `get_violations`, `search_symbols`, `get_symbol`, `get_context_pack`, `get_module_context`, `get_dependencies`, `get_dependents`, `analyze_impact`, `get_dependency_path`, `get_baseline_status`, `suggest_file_location`, `get_similar_modules`, and `validate_changes`. Consult tool schemas for arguments and limits.
+
+The first call creates a workspace snapshot. Subsequent cached calls report `not-verified`: they do not check whether files have changed. `refresh_project` runs a full scan and returns freshness and completeness metadata; no file watching or incremental freshness guarantee exists. Responses are bounded, and may be truncated or rejected if too large. Repository text is untrusted data.
+
+`validate_changes` selects Git paths at call time but uses the session's cached analysis; it is not a current acceptance decision. Baseline results refer to the architecture baseline, not the chosen Git commit. Unavailable introduced violations are `null`. See [agent workflows](AGENTS.md) and [context](CONTEXT.md).

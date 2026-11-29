@@ -17,8 +17,9 @@
   },
   "dependencies": {
     "ignore": "^7.0.5",
+    "picomatch": "^4.0.3",
+    "re2js": "2.10.0",
     "typescript": "~5.9.2",
-    "yaml": "^2.8.1",
-    "picomatch": "^4.0.3"
+    "yaml": "^2.8.1"
   }
 }

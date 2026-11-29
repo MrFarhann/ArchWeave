@@ -306,8 +306,11 @@ export async function checkWorkspace(
       );
     }
     baselineComparison = compareBaseline(check, loaded.baseline, {
-      knownFiles: new Set(analysis.files),
+      knownFiles: new Set(analysis.candidateFiles),
       baselinePath: targetBaselinePath,
+      analysisComplete: !analysis.diagnostics.some(
+        (diagnostic) => diagnostic.category === 'incomplete',
+      ),
     });
   }
 

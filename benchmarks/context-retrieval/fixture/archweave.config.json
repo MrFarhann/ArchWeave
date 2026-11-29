@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "architecture": {
+    "preset": "feature-based",
+    "boundaries": [{ "from": "checkout", "disallow": ["payments"] }]
+  },
+  "rules": { "no-forbidden-imports": "error" }
+}

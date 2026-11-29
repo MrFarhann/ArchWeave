@@ -54,4 +54,31 @@ describe('scanner ignore handling', () => {
     file(root, 'ignored/restore.ts', 'export const restored = true;');
     expect(analyzeProject(root).candidateFiles).toEqual([]);
   });
+
+  it('keeps sensitive directories out of discovery and compiler resolution', () => {
+    const root = fixture();
+    file(root, '.ssh/key.ts', 'export const sshSecret = 1;');
+    file(root, '.gnupg/private.ts', 'export const pgpSecret = 1;');
+    file(root, 'credentials/private.ts', 'export const credentialSecret = 1;');
+    file(root, '.env.local.ts', 'export const envSecret = 1;');
+    file(root, 'src/secret-helper.ts', 'export const usefulCode = 1;');
+    file(
+      root,
+      'src/index.ts',
+      "import { sshSecret } from '../.ssh/key.js';\nexport const value = sshSecret;\n",
+    );
+    const result = analyzeProject(root);
+    expect(result.files).toEqual(['src/index.ts', 'src/secret-helper.ts']);
+    expect(result.symbols.map((symbol) => symbol.name)).not.toContain(
+      'sshSecret',
+    );
+    expect(result.edges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          specifier: '../.ssh/key.js',
+          resolution: 'unresolved',
+        }),
+      ]),
+    );
+  });
 });

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "authentication",
+    "query": "auth login",
+    "expectedFiles": [
+      "src/features/auth/login.ts",
+      "src/features/auth/__tests__/login.ts",
+      "src/features/auth/index.ts",
+      "src/shared/token.ts"
+    ],
+    "expectedConstraints": []
+  },
+  {
+    "id": "payment",
+    "query": "payment charge",
+    "expectedFiles": [
+      "src/features/payments/payment-service.ts",
+      "src/features/payments/__tests__/payment-service.ts",
+      "src/features/payments/index.ts",
+      "src/shared/money.ts"
+    ],
+    "expectedConstraints": []
+  },
+  {
+    "id": "refund",
+    "query": "refund payment",
+    "expectedFiles": [
+      "src/features/payments/refund.ts",
+      "src/features/payments/__tests__/refund.ts",
+      "src/features/payments/index.ts",
+      "src/shared/money.ts"
+    ],
+    "expectedConstraints": []
+  },
+  {
+    "id": "shared-utility",
+    "query": "shared money formatMoney",
+    "expectedFiles": ["src/shared/money.ts", "src/shared/__tests__/money.ts"],
+    "expectedConstraints": []
+  },
+  {
+    "id": "service",
+    "query": "notification service notifyCustomer",
+    "expectedFiles": [
+      "src/shared/notification-service.ts",
+      "src/shared/__tests__/notification-service.ts"
+    ],
+    "expectedConstraints": []
+  },
+  {
+    "id": "cross-feature-boundary",
+    "query": "checkout payment",
+    "targetFiles": ["src/features/checkout/checkout.ts"],
+    "expectedFiles": [
+      "src/features/checkout/checkout.ts",
+      "src/features/checkout/__tests__/checkout.ts",
+      "src/features/payments/index.ts",
+      "src/features/payments/payment-service.ts"
+    ],
+    "expectedConstraints": ["from checkout disallow payments"]
+  }
+]

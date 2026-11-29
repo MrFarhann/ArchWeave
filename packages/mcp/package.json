@@ -1,0 +1,31 @@
+{
+  "name": "@archweave/mcp",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "archweave-mcp": "./dist/stdio.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@archweave/core": "workspace:*",
+    "@archweave/language-adapters": "workspace:*",
+    "@archweave/framework-adapters": "workspace:*",
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0"
+  }
+}

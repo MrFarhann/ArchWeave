@@ -41,6 +41,9 @@ export interface BaselineComparison {
   new: RuleViolation[];
   resolved: BaselineEntry[];
   stale: BaselineEntry[];
+  /** Unmatched baseline entries cannot be classified while analysis is incomplete. */
+  unverified: BaselineEntry[];
+  analysisComplete: boolean;
   summary: {
     existing: number;
     new: number;
@@ -49,6 +52,7 @@ export interface BaselineComparison {
     newInfo: number;
     resolved: number;
     stale: number;
+    unverified: number;
     passed: boolean;
   };
 }
@@ -177,6 +181,15 @@ export function validateBaseline(raw: unknown): ArchitectureBaseline {
       message: entry.message,
     };
   });
+  const fingerprints = new Set<string>();
+  for (const entry of entries) {
+    if (fingerprints.has(entry.fingerprint)) {
+      throw new Error(
+        `Invalid baseline: duplicate fingerprint "${entry.fingerprint}"`,
+      );
+    }
+    fingerprints.add(entry.fingerprint);
+  }
   return {
     schemaVersion: 1,
     configDigest: raw.configDigest,
@@ -249,21 +262,34 @@ export async function readBaseline(
 export function compareBaseline(
   checkResult: ArchitectureCheckResult,
   baseline: ArchitectureBaseline,
-  options: { knownFiles?: ReadonlySet<string>; baselinePath?: string } = {},
+  options: {
+    knownFiles?: ReadonlySet<string>;
+    baselinePath?: string;
+    analysisComplete?: boolean;
+  } = {},
 ): BaselineComparison {
+  validateBaseline(baseline);
   const activeSet = new Set(checkResult.activeRules);
   const knownFiles = options.knownFiles;
+  const analysisComplete = options.analysisComplete ?? true;
   const baselineByFingerprint = new Map(
     baseline.entries.map((entry) => [entry.fingerprint, entry]),
   );
-  const currentFingerprints = new Set(
-    checkResult.violations.map((violation) => violation.fingerprint),
-  );
+  const matchedFingerprints = new Set<string>();
 
   const existing: RuleViolation[] = [];
   const introduced: RuleViolation[] = [];
   for (const violation of checkResult.violations) {
-    if (baselineByFingerprint.has(violation.fingerprint)) {
+    const entry = baselineByFingerprint.get(violation.fingerprint);
+    if (
+      entry &&
+      !matchedFingerprints.has(violation.fingerprint) &&
+      entry.ruleId === violation.ruleId &&
+      entry.file === violation.file &&
+      entry.target === violation.target &&
+      entry.severity === violation.severity
+    ) {
+      matchedFingerprints.add(violation.fingerprint);
       existing.push(violation);
     } else {
       introduced.push(violation);
@@ -272,13 +298,17 @@ export function compareBaseline(
 
   const resolved: BaselineEntry[] = [];
   const stale: BaselineEntry[] = [];
+  const unverified: BaselineEntry[] = [];
   for (const entry of baseline.entries) {
-    if (currentFingerprints.has(entry.fingerprint)) continue;
+    if (matchedFingerprints.has(entry.fingerprint)) continue;
+    if (!analysisComplete) {
+      unverified.push(entry);
+      continue;
+    }
     const ruleActive = activeSet.has(entry.ruleId);
     const fileStillPresent =
       !knownFiles ||
       knownFiles.has(entry.file) ||
-      entry.file.endsWith('package.json') ||
       [...knownFiles].some((f) => f.startsWith(`${entry.file}/`));
     if (ruleActive && fileStillPresent) {
       resolved.push(entry);
@@ -299,6 +329,10 @@ export function compareBaseline(
       `${stale.length} baseline entry(s) reference inactive rules or deleted files.`,
     );
   }
+  if (!analysisComplete)
+    warnings.push(
+      'Analysis is incomplete; unmatched baseline entries cannot be classified as resolved or stale.',
+    );
 
   const newErrors = introduced.filter((v) => v.severity === 'error').length;
   const newWarnings = introduced.filter((v) => v.severity === 'warn').length;
@@ -319,6 +353,8 @@ export function compareBaseline(
     new: introduced,
     resolved,
     stale,
+    unverified,
+    analysisComplete,
     summary: {
       existing: existing.length,
       new: introduced.length,
@@ -327,7 +363,8 @@ export function compareBaseline(
       newInfo,
       resolved: resolved.length,
       stale: stale.length,
-      passed: newErrors === 0,
+      unverified: unverified.length,
+      passed: newErrors === 0 && !configChanged && analysisComplete,
     },
   };
 }

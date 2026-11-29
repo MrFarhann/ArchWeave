@@ -4,6 +4,7 @@ import path from 'node:path';
 import picomatch from 'picomatch';
 import ts from 'typescript';
 import { parse as parseYaml } from 'yaml';
+import { isSensitiveComponent } from '../discovery/source-files.js';
 
 export type DependencySection =
   | 'dependencies'
@@ -213,7 +214,12 @@ async function findDirectories(
         throw new Error(
           `Workspace discovery exceeded maximum of ${maxEntries} directory entries`,
         );
-      if (!entry.isDirectory() || ignoredDirectories.has(entry.name)) continue;
+      if (
+        !entry.isDirectory() ||
+        ignoredDirectories.has(entry.name) ||
+        isSensitiveComponent(entry.name)
+      )
+        continue;
       const next = relative ? `${relative}/${entry.name}` : entry.name;
       if (depth + 1 > maxDepth)
         throw new Error(

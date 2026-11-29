@@ -37,6 +37,29 @@ const excluded = new Set([
 ]);
 export const slash = (value: string): string => value.split(path.sep).join('/');
 
+/** Exclude sensitive names before discovery or compiler reads, regardless of ignore rules. */
+export function isSensitiveComponent(value: string): boolean {
+  const name = value.toLowerCase();
+  return (
+    name.startsWith('.env') ||
+    [
+      '.ssh',
+      '.gnupg',
+      '.npmrc',
+      '.netrc',
+      '.pypirc',
+      '.git-credentials',
+      'credentials',
+      'credentials.json',
+      'id_rsa',
+      'id_dsa',
+      'id_ecdsa',
+      'id_ed25519',
+    ].includes(name) ||
+    /\.(?:pem|key|p12|pfx)$/.test(name)
+  );
+}
+
 export interface DiscoveryOptions {
   include?: readonly string[];
   exclude?: readonly string[];
@@ -141,8 +164,7 @@ export function discoverSourceFiles(
         limitReported = true;
         return;
       }
-      if (entry.isSymbolicLink() || entry.name.toLowerCase().startsWith('.env'))
-        continue;
+      if (entry.isSymbolicLink() || isSensitiveComponent(entry.name)) continue;
       const absolute = path.join(directory, entry.name);
       let ignored = false;
       for (const rule of rules) {

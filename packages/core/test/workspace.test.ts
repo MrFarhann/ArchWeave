@@ -36,6 +36,28 @@ afterEach(async () => {
 });
 
 describe('workspace discovery', () => {
+  it('skips sensitive directories even when broad patterns match them', async () => {
+    const directory = await root();
+    await file(directory, 'package.json', { name: 'root', workspaces: ['**'] });
+    await file(directory, 'apps/visible/package.json', { name: 'visible' });
+    for (const sensitive of ['.ssh', '.gnupg', 'credentials', '.env.private']) {
+      await file(
+        directory,
+        `${sensitive}/package.json`,
+        '{ invalid private content',
+      );
+      await file(
+        directory,
+        `apps/${sensitive}/nested/package.json`,
+        '{ invalid private content',
+      );
+    }
+    const result = await discoverWorkspace(directory);
+    expect(result.packages.map((item) => item.relativePath)).toEqual([
+      '.',
+      'apps/visible',
+    ]);
+  });
   it('discovers pnpm members and declared cross-package dependencies', async () => {
     const directory = await root();
     await file(directory, 'package.json', { name: 'root', private: true });

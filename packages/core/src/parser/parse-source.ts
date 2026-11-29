@@ -249,6 +249,7 @@ export function parseSource(input: {
     const pos = source.getLineAndCharacterOfPosition(diagnostic.start);
     diagnostics.push({
       file,
+      category: 'incomplete',
       message: ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
       line: pos.line + 1,
       column: pos.character + 1,

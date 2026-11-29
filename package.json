@@ -15,6 +15,7 @@
     "format": "biome format --write ."
   },
   "devDependencies": {
+    "@archweave/core": "workspace:*",
     "@biomejs/biome": "2.2.2",
     "@types/node": "^22.0.0",
     "@types/picomatch": "^4.0.0",

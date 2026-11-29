@@ -5,6 +5,9 @@ import { Command, CommanderError } from 'commander';
 import {
   ARCHITECTURE_PRESETS,
   analyzeWorkspace,
+  applyAgentSync,
+  buildContext,
+  planAgentSync,
   buildWorkspaceGraph,
   checkWorkspace,
   computeConfigDigest,
@@ -17,7 +20,9 @@ import {
   readBaseline,
   readProjectConfig,
   searchSymbols,
+  suggestFileLocations,
   writeBaseline,
+  validateModifiedWorkspace,
   type ArchitecturePreset,
   type ProjectConfig,
 } from '@archweave/core';
@@ -291,10 +296,16 @@ program
   .option('--baseline [path]', 'compare against baseline file')
   .option('--preset <preset>', 'explicitly apply an architecture preset')
   .option('--config <path>', 'path to configuration file relative to root')
+  .option('--changed', 'report working-tree changes and affected dependents')
+  .option('--staged', 'report staged changes and affected dependents')
+  .option('--base <ref>', 'report changes relative to a Git commit')
   .action(
     async (
       directory: string,
       options: {
+        changed?: boolean;
+        staged?: boolean;
+        base?: string;
         json?: boolean;
         baseline?: boolean | string;
         preset?: string;
@@ -304,7 +315,12 @@ program
       const preset = parsePresetOption(options.preset);
       const adapters = adapterRegistry();
       const rules = ruleRegistry(adapters);
-      const report = await checkWorkspace(path.resolve(directory), {
+      if (
+        [!!options.changed, !!options.staged, !!options.base].filter(Boolean)
+          .length > 1
+      )
+        throw new Error('Use only one of --changed, --staged, or --base');
+      const checkOptions = {
         adapterRegistry: adapters,
         ruleRegistry: rules,
         ...(options.config ? { configFile: options.config } : {}),
@@ -317,7 +333,24 @@ program
                 : {}),
             }
           : {}),
-      });
+      };
+      const mode = options.staged
+        ? 'staged'
+        : options.base
+          ? 'base'
+          : options.changed
+            ? 'changed'
+            : undefined;
+      const changeReport = mode
+        ? await validateModifiedWorkspace(path.resolve(directory), {
+            ...checkOptions,
+            mode,
+            ...(options.base ? { baseRef: options.base } : {}),
+          })
+        : undefined;
+      const report =
+        changeReport?.report ??
+        (await checkWorkspace(path.resolve(directory), checkOptions));
 
       const incomplete = report.analysis.diagnostics.some(
         (d) => d.category === 'incomplete',
@@ -341,10 +374,41 @@ program
           ? { baseline: report.baselineComparison }
           : {}),
         diagnostics: report.analysis.diagnostics,
+        ...(changeReport
+          ? {
+              changeValidation: {
+                mode: changeReport.mode,
+                ...(changeReport.baseCommit
+                  ? { baseCommit: changeReport.baseCommit }
+                  : {}),
+                changes: changeReport.changes,
+                modifiedFiles: changeReport.modifiedFiles,
+                affectedDependents: changeReport.affectedDependents,
+                violationsAffectingChanges:
+                  changeReport.violationsAffectingChanges,
+                introducedViolations: changeReport.introducedViolations,
+                introducedComparison: changeReport.introducedComparison,
+                accepted: changeReport.accepted,
+                analysisFreshness: changeReport.analysisFreshness,
+                analysisComplete: changeReport.analysisComplete,
+                changesFullyAssessed: changeReport.changesFullyAssessed,
+                submodulesPresent: changeReport.submodulesPresent,
+                redactedChanges: changeReport.redactedChanges,
+                limitations: changeReport.limitations,
+              },
+            }
+          : {}),
         passed: !incomplete && passed,
       };
 
       output(payload, options.json, () => {
+        if (changeReport) {
+          console.log(
+            `Git change scope (${changeReport.mode}): ${changeReport.changes.length} changes, ${changeReport.affectedDependents.length} affected dependent paths`,
+          );
+          for (const limitation of changeReport.limitations)
+            console.error(`Note: ${limitation}`);
+        }
         if (report.baselineComparison) {
           const b = report.baselineComparison.summary;
           console.log(
@@ -696,6 +760,194 @@ for (const name of ['dependencies', 'dependents', 'impact'] as const) {
       },
     );
 }
+
+program
+  .command('context')
+  .description('Retrieve deterministic context for a task')
+  .argument('<query>', 'task or symbol search terms')
+  .argument('[directory]', 'workspace directory', '.')
+  .option('--json', 'output structured JSON')
+  .option('--max-files <count>', 'maximum number of files')
+  .option('--max-tokens <count>', 'estimated response token budget')
+  .option('--ranking-weights <json>', 'JSON object of ranking signal weights')
+  .option('--depth <depth>', 'static relationship traversal depth (0–5)')
+  .option('--impact', 'include static dependents')
+  .action(
+    async (
+      query: string,
+      directory: string,
+      options: {
+        json?: boolean;
+        maxFiles?: string;
+        maxTokens?: string;
+        rankingWeights?: string;
+        depth?: string;
+        impact?: boolean;
+      },
+    ) => {
+      const numberOption = (value: string | undefined, label: string) => {
+        if (value === undefined) return undefined;
+        if (!/^\d+$/.test(value))
+          throw new Error(`${label} must be a positive integer`);
+        return Number(value);
+      };
+      let weights: Record<string, number> | undefined;
+      if (options.rankingWeights !== undefined) {
+        if (options.rankingWeights.length > 2000)
+          throw new Error('ranking-weights is too long');
+        const parsed: unknown = JSON.parse(options.rankingWeights);
+        if (
+          !parsed ||
+          typeof parsed !== 'object' ||
+          Array.isArray(parsed) ||
+          Object.values(parsed).some((value) => typeof value !== 'number')
+        )
+          throw new Error(
+            'ranking-weights must be a JSON object of numeric weights',
+          );
+        weights = Object.fromEntries(
+          Object.entries(parsed).map(([key, value]) => [key, Number(value)]),
+        );
+      }
+      const adapters = adapterRegistry();
+      const rules = ruleRegistry(adapters);
+      const report = await checkWorkspace(path.resolve(directory), {
+        adapterRegistry: adapters,
+        ruleRegistry: rules,
+      });
+      const bundle = buildContext(
+        report,
+        {
+          root: report.analysis.root,
+          query,
+          maxFiles: numberOption(options.maxFiles, 'max-files'),
+          maxTokens: numberOption(options.maxTokens, 'max-tokens'),
+          includeImpact: options.impact,
+          ...(options.depth === undefined
+            ? {}
+            : { traversalDepth: numberOption(options.depth, 'depth') }),
+          ...(weights ? { rankingWeights: weights } : {}),
+        },
+        { ruleRegistry: rules },
+      );
+      if (
+        report.analysis.diagnostics.some(
+          (diagnostic) => diagnostic.category === 'incomplete',
+        )
+      )
+        process.exitCode = 2;
+      output(bundle, options.json, () => {
+        for (const file of bundle.files)
+          console.log(`${file.file} (${file.score}): ${file.relevanceReason}`);
+        for (const limitation of bundle.limitations)
+          console.error(`Note: ${limitation}`);
+      });
+    },
+  );
+
+program
+  .command('suggest-location')
+  .description('Suggest candidate paths from existing architecture and files')
+  .argument('[directory]', 'workspace directory', '.')
+  .requiredOption('--package <path>', 'workspace-relative package path, or .')
+  .requiredOption('--module <name>', 'configured module name')
+  .requiredOption('--entity-type <type>', 'entity type, such as service')
+  .requiredOption('--name <name>', 'proposed safe filename')
+  .option('--json', 'output structured JSON')
+  .action(
+    async (
+      directory: string,
+      options: {
+        package: string;
+        module: string;
+        entityType: string;
+        name: string;
+        json?: boolean;
+      },
+    ) => {
+      const adapters = adapterRegistry();
+      const rules = ruleRegistry(adapters);
+      const report = await checkWorkspace(path.resolve(directory), {
+        adapterRegistry: adapters,
+        ruleRegistry: rules,
+      });
+      const result = suggestFileLocations(
+        report,
+        {
+          root: report.analysis.root,
+          packagePath: options.package,
+          module: options.module,
+          entityType: options.entityType,
+          proposedName: options.name,
+        },
+        { ruleRegistry: rules },
+      );
+      if (
+        report.analysis.diagnostics.some(
+          (diagnostic) => diagnostic.category === 'incomplete',
+        )
+      )
+        process.exitCode = 2;
+      output(result, options.json, () => {
+        for (const suggestion of result.suggestions)
+          console.log(
+            `${suggestion.file} (${suggestion.confidence}): ${suggestion.evidence.map((item) => item.detail).join('; ')}`,
+          );
+        for (const limitation of result.limitations)
+          console.error(`Note: ${limitation}`);
+      });
+    },
+  );
+
+const agents = program
+  .command('agents')
+  .description('Manage project-local agent guidance');
+for (const name of ['init', 'sync'] as const) {
+  agents
+    .command(name)
+    .argument('[directory]', 'workspace directory', '.')
+    .option('--dry-run', 'preview without writing')
+    .option('--json', 'output structured JSON')
+    .action(
+      async (
+        directory: string,
+        options: { dryRun?: boolean; json?: boolean },
+      ) => {
+        const plan = await planAgentSync(path.resolve(directory));
+        for (const change of plan.changes) {
+          if (!change.changed) continue;
+          if (!options.json) console.log(change.diff);
+          else if (!options.dryRun) console.error(change.diff);
+        }
+        const result = options.dryRun ? undefined : await applyAgentSync(plan);
+        if (options.json)
+          console.log(
+            JSON.stringify(
+              {
+                dryRun: !!options.dryRun,
+                changes: plan.changes,
+                ...(result ? { result } : {}),
+              },
+              null,
+              2,
+            ),
+          );
+        else if (options.dryRun) console.log('Dry run: no files changed.');
+        else console.log(`Updated ${result?.written.length ?? 0} file(s).`);
+      },
+    );
+}
+
+program
+  .command('mcp')
+  .description('Model Context Protocol integration')
+  .command('serve')
+  .argument('[directory]', 'workspace directory', '.')
+  .description('Serve read-only MCP over stdio')
+  .action(async (directory: string) => {
+    const { serveMcpStdio } = await import('@archweave/mcp');
+    await serveMcpStdio(path.resolve(directory));
+  });
 
 program.parseAsync().catch((error: unknown) => {
   if (error instanceof CommanderError) {

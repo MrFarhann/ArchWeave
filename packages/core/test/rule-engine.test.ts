@@ -35,6 +35,243 @@ afterEach(() => {
 });
 
 describe('architecture rule engine, overrides, and core correctness', () => {
+  it('enables explicitly selected package presets and package-only boundary rules', async () => {
+    const dir = tempDir();
+    writeFiles(dir, {
+      'package.json': JSON.stringify({ workspaces: ['packages/*'] }),
+      'archweave.config.json': JSON.stringify({
+        schemaVersion: 1,
+        packages: {
+          'packages/feature': { architecture: { preset: 'feature-based' } },
+          'packages/boundary': {
+            architecture: {
+              modules: { a: 'src/a/**', b: 'src/b/**' },
+              boundaries: [{ from: 'a', disallow: ['b'] }],
+            },
+          },
+        },
+      }),
+      'packages/feature/package.json': JSON.stringify({ name: 'feature' }),
+      'packages/feature/src/features/a/index.ts':
+        "import { b } from '../b/index.js'; export const a = b;",
+      'packages/feature/src/features/b/index.ts': 'export const b = 1;',
+      'packages/boundary/package.json': JSON.stringify({ name: 'boundary' }),
+      'packages/boundary/src/a/index.ts':
+        "import { b } from '../b/index.js'; export const a = b;",
+      'packages/boundary/src/b/index.ts': 'export const b = 1;',
+    });
+    const result = await checkWorkspace(dir);
+    expect(result.check.violations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ruleId: 'no-cross-feature-imports',
+          file: 'packages/feature/src/features/a/index.ts',
+        }),
+        expect.objectContaining({
+          ruleId: 'no-forbidden-imports',
+          file: 'packages/boundary/src/a/index.ts',
+        }),
+      ]),
+    );
+  });
+
+  it('applies package severity to directory violations when no workspace rule exists', async () => {
+    const dir = tempDir();
+    writeFiles(dir, {
+      'package.json': JSON.stringify({ workspaces: ['packages/*'] }),
+      'archweave.config.json': JSON.stringify({
+        schemaVersion: 1,
+        packages: {
+          'packages/example': {
+            rules: {
+              'directory-naming-convention': [
+                'warn',
+                { defaultStyle: 'kebab-case' },
+              ],
+            },
+          },
+        },
+      }),
+      'packages/example/package.json': JSON.stringify({ name: 'example' }),
+      'packages/example/src/BadDir/file.ts': 'export const value = 1;',
+    });
+    const result = await checkWorkspace(dir);
+    expect(result.check.violations).toContainEqual(
+      expect.objectContaining({
+        ruleId: 'directory-naming-convention',
+        file: 'packages/example/src/BadDir',
+        severity: 'warn',
+      }),
+    );
+  });
+
+  it('reports a cycle when the first file is disabled but another cycle member is active', async () => {
+    const dir = tempDir();
+    writeFiles(dir, {
+      'archweave.config.json': JSON.stringify({
+        schemaVersion: 1,
+        rules: { 'no-circular-dependencies': 'error' },
+        overrides: [
+          { files: 'src/a.ts', rules: { 'no-circular-dependencies': 'off' } },
+        ],
+      }),
+      'src/a.ts': "import './b.js'; export const a = 1;",
+      'src/b.ts': "import './a.js'; export const b = 1;",
+    });
+    const result = await checkWorkspace(dir);
+    expect(result.check.violations).toContainEqual(
+      expect.objectContaining({
+        ruleId: 'no-circular-dependencies',
+        file: 'src/b.ts',
+        severity: 'error',
+      }),
+    );
+  });
+
+  it('reports a package cycle when only a non-first package enables the rule', async () => {
+    const dir = tempDir();
+    writeFiles(dir, {
+      'package.json': JSON.stringify({ workspaces: ['packages/*'] }),
+      'archweave.config.json': JSON.stringify({
+        schemaVersion: 1,
+        packages: {
+          'packages/b': {
+            rules: {
+              'no-circular-dependencies': ['error', { scope: 'package' }],
+            },
+          },
+        },
+      }),
+      'packages/a/package.json': JSON.stringify({
+        name: 'a',
+        dependencies: { b: 'workspace:*' },
+      }),
+      'packages/b/package.json': JSON.stringify({
+        name: 'b',
+        dependencies: { a: 'workspace:*' },
+      }),
+    });
+    const result = await checkWorkspace(dir);
+    expect(result.check.violations).toContainEqual(
+      expect.objectContaining({
+        ruleId: 'no-circular-dependencies',
+        file: 'packages/b/package.json',
+        severity: 'error',
+      }),
+    );
+  });
+
+  it('does not fabricate a package cycle path from sorted component members', async () => {
+    const dir = tempDir();
+    writeFiles(dir, {
+      'package.json': JSON.stringify({ workspaces: ['packages/*'] }),
+      'archweave.config.json': JSON.stringify({
+        schemaVersion: 1,
+        rules: { 'no-circular-dependencies': ['error', { scope: 'package' }] },
+      }),
+      'packages/a/package.json': JSON.stringify({
+        name: 'a',
+        dependencies: { c: 'workspace:*' },
+      }),
+      'packages/b/package.json': JSON.stringify({
+        name: 'b',
+        dependencies: { a: 'workspace:*' },
+      }),
+      'packages/c/package.json': JSON.stringify({
+        name: 'c',
+        dependencies: { b: 'workspace:*' },
+      }),
+    });
+    const result = await checkWorkspace(dir);
+    const cycle = result.check.violations.find(
+      (v) => v.ruleId === 'no-circular-dependencies',
+    );
+    expect(cycle).toBeDefined();
+    expect(cycle?.evidence.paths).toBeUndefined();
+    expect(cycle?.evidence.details?.packages).toEqual([
+      'packages/a',
+      'packages/b',
+      'packages/c',
+    ]);
+  });
+
+  it('does not duplicate the same cycle when members have different options', async () => {
+    const dir = tempDir();
+    writeFiles(dir, {
+      'archweave.config.json': JSON.stringify({
+        schemaVersion: 1,
+        rules: {
+          'no-circular-dependencies': ['error', { ignoreTypeOnly: true }],
+        },
+        overrides: [
+          {
+            files: 'src/b.ts',
+            rules: {
+              'no-circular-dependencies': ['error', { ignoreTypeOnly: false }],
+            },
+          },
+        ],
+      }),
+      'src/a.ts': "import './b.js'; export const a = 1;",
+      'src/b.ts': "import './a.js'; export const b = 1;",
+    });
+    const result = await checkWorkspace(dir);
+    expect(
+      result.check.violations.filter(
+        (v) => v.ruleId === 'no-circular-dependencies',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('counts module-wide dependencies despite per-file rule options', async () => {
+    const dir = tempDir();
+    writeFiles(dir, {
+      'archweave.config.json': JSON.stringify({
+        schemaVersion: 1,
+        architecture: {
+          modules: { a: 'src/a/**', b: 'src/b/**', c: 'src/c/**' },
+        },
+        rules: { 'max-module-dependencies': ['error', { max: 1 }] },
+        overrides: [
+          {
+            files: 'src/a/second.ts',
+            rules: { 'max-module-dependencies': ['error', { max: 10 }] },
+          },
+        ],
+      }),
+      'src/a/first.ts': "import '../b/index.js'; export const a = 1;",
+      'src/a/second.ts': "import '../c/index.js'; export const a = 2;",
+      'src/b/index.ts': 'export const b = 1;',
+      'src/c/index.ts': 'export const c = 1;',
+    });
+    const result = await checkWorkspace(dir);
+    expect(result.check.violations).toContainEqual(
+      expect.objectContaining({
+        ruleId: 'max-module-dependencies',
+        file: 'src/a/first.ts',
+      }),
+    );
+  });
+
+  it('keeps dependency violation fingerprints stable when unrelated lines move', async () => {
+    const dir = tempDir();
+    writeFiles(dir, {
+      'archweave.config.json': JSON.stringify({
+        schemaVersion: 1,
+        rules: { 'no-unresolved-imports': 'error' },
+      }),
+      'src/index.ts': "import './missing.js'; export const value = 1;",
+    });
+    const before = await checkWorkspace(dir);
+    writeFiles(dir, {
+      'src/index.ts': "\n\nimport './missing.js'; export const value = 1;",
+    });
+    const after = await checkWorkspace(dir);
+    expect(before.check.violations).toHaveLength(1);
+    expect(after.check.violations.map((v) => v.fingerprint)).toEqual(
+      before.check.violations.map((v) => v.fingerprint),
+    );
+  });
   it('distinguishes runtime vs type-only cycles and supports ignoreTypeOnly option', async () => {
     const dir = tempDir();
     writeFiles(dir, {

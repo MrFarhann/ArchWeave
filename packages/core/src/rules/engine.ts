@@ -10,6 +10,7 @@ import {
 } from '../architecture/presets.js';
 import type {
   ArchitectureConfig,
+  ClassificationContext,
   EffectiveArchitectureModel,
 } from '../architecture/types.js';
 import {
@@ -36,7 +37,7 @@ import type {
 
 export type { ArchitectureCheckResult, ArchitectureCheckSummary };
 
-interface EffectiveRuleSetting {
+export interface EffectiveRuleSetting {
   severity: RuleSeverity;
   options: unknown;
   optionsKey: string;
@@ -205,14 +206,20 @@ export interface EvaluateArchitectureInput {
   registry?: RuleRegistry;
 }
 
-/**
- * Evaluate explicit architecture policies and rules against an analyzed workspace.
- * Never enforces inferred conventions unless explicitly configured in `config`.
- */
-export function evaluateArchitecture(
-  input: EvaluateArchitectureInput,
-): ArchitectureCheckResult {
-  const { analysis, graph, workspace } = input;
+export interface EffectivePolicy {
+  readonly workspaceModel: EffectiveArchitectureModel;
+  readonly classification: ClassificationContext;
+  readonly effectiveByFile: ReadonlyMap<
+    string,
+    ReadonlyMap<string, EffectiveRuleSetting>
+  >;
+}
+
+/** Shared policy resolution with workspace, package, and path override precedence. */
+export function prepareEffectivePolicy(
+  input: Omit<EvaluateArchitectureInput, 'graph'>,
+): EffectivePolicy {
+  const { analysis, workspace } = input;
   const config = input.config ?? { schemaVersion: 1 };
   const registry = input.registry ?? createDefaultRuleRegistry();
 
@@ -230,11 +237,19 @@ export function evaluateArchitecture(
     const matched = matchPackagePolicies(pkg, config.packages);
     if (matched.length === 0) continue;
     let mergedArch = config.architecture;
-    const pkgRuleSettings = new Map(workspaceRuleSettings);
     for (const policy of matched) {
       if (policy.architecture) {
         mergedArch = mergeArchitectureConfigs(mergedArch, policy.architecture);
       }
+    }
+    // Derive preset and implicit boundary rules from the effective package model,
+    // then layer explicit workspace and package rule settings on top.
+    const pkgRuleSettings = buildRuleSettings(
+      mergedArch,
+      config.rules,
+      registry,
+    );
+    for (const policy of matched) {
       applyRuleMap(pkgRuleSettings, policy.rules, registry);
     }
     packageModels.set(pkg.path, resolveArchitectureModel(mergedArch));
@@ -297,6 +312,25 @@ export function evaluateArchitecture(
     }
   }
 
+  return { workspaceModel, classification, effectiveByFile };
+}
+
+/** Evaluate explicit policies; never enforce inferred conventions implicitly. */
+export function evaluateArchitecture(
+  input: EvaluateArchitectureInput,
+): ArchitectureCheckResult {
+  const { analysis, graph, workspace } = input;
+  const config = input.config ?? { schemaVersion: 1 };
+  const registry = input.registry ?? createDefaultRuleRegistry();
+  const { workspaceModel, classification, effectiveByFile } =
+    prepareEffectivePolicy({
+      analysis,
+      workspace,
+      config,
+      registry,
+    });
+  const allTargetFiles = new Set(effectiveByFile.keys());
+
   // Group active files by (ruleId, optionsKey) so rules evaluate cleanly with exact per-file overrides
   const groups = new Map<
     string,
@@ -345,9 +379,28 @@ export function evaluateArchitecture(
       activeFiles: group.activeFiles,
     });
     for (const draft of drafts) {
+      // A rule evaluated for one option group must not attribute a finding to a
+      // source or manifest governed by another option group.
+      if (effectiveByFile.has(draft.file) && !group.activeFiles.has(draft.file))
+        continue;
+      const directSetting = effectiveByFile.get(draft.file)?.get(group.ruleId);
+      const directorySettings = !effectiveByFile.has(draft.file)
+        ? [...group.activeFiles]
+            .filter((file) => file.startsWith(`${draft.file}/`))
+            .map((file) => effectiveByFile.get(file)?.get(group.ruleId))
+            .filter((setting): setting is EffectiveRuleSetting => !!setting)
+        : [];
+      const rank: Record<RuleSeverity, number> = {
+        off: 0,
+        info: 1,
+        warn: 2,
+        error: 3,
+      };
       const targetSetting =
-        effectiveByFile.get(draft.file)?.get(group.ruleId) ??
-        workspaceRuleSettings.get(group.ruleId);
+        directSetting ??
+        directorySettings.sort(
+          (a, b) => rank[b.severity] - rank[a.severity],
+        )[0];
       const effectiveSeverity = targetSetting?.severity ?? 'off';
       if (effectiveSeverity === 'off') continue;
       // For directory violations, draft.file is a directory path: check if any active file resides under it.
@@ -364,6 +417,36 @@ export function evaluateArchitecture(
       });
     }
   }
+
+  // A single cycle can be observed by multiple option groups. Collapse the
+  // same component while preserving the strongest active severity.
+  const cycleDrafts = new Map<string, (typeof rawDrafts)[number]>();
+  const otherDrafts: typeof rawDrafts = [];
+  const severityRank = { info: 1, warn: 2, error: 3 };
+  for (const item of rawDrafts) {
+    const key =
+      item.ruleId === 'no-circular-dependencies'
+        ? item.draft.fingerprintKey
+        : undefined;
+    if (!key) {
+      otherDrafts.push(item);
+      continue;
+    }
+    const previous = cycleDrafts.get(key);
+    if (
+      !previous ||
+      severityRank[item.severity] > severityRank[previous.severity] ||
+      (item.severity === previous.severity &&
+        item.draft.file.localeCompare(previous.draft.file, 'en') < 0)
+    )
+      cycleDrafts.set(key, item);
+  }
+  rawDrafts.splice(
+    0,
+    rawDrafts.length,
+    ...otherDrafts,
+    ...cycleDrafts.values(),
+  );
 
   // Sort deterministically before assigning occurrence-disambiguated fingerprints
   rawDrafts.sort((a, b) => {

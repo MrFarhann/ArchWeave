@@ -10,5 +10,5 @@ ArchWeave provides local-first deterministic static/semantic analysis and archit
 ## Mandatory multi-framework scope & pending milestones
 
 - Stable v1.0.0 requires complete, tested support for **JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular** (detection alone is insufficient). Currently React, Next.js, Vue.js, Nuxt, NestJS, and Angular provide detection only.
-- Phase 3 (MCP Server, Agent Context Engine, `AGENTS.md` sync, Agent Skills generation, post-modification validation) has contracts prepared in `@archweave/core` (`src/contracts/phase3.ts`) and is planned for the next milestone.
+- Phase 3 is in progress: preview MCP, deterministic context retrieval, managed agent guidance, and Git-aware current-tree validation are implemented with documented limitations. Complete and validate the remaining agent intelligence requirements before marking the phase complete.
 - Never execute analyzed code or install analyzed project dependencies. Never invent unverified runtime relationships or enforce inferred architectural presets without explicit configuration. See [roadmap](ROADMAP.md), [implementation status](../IMPLEMENTATION_STATUS.md), and [security](SECURITY.md).

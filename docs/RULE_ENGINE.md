@@ -24,6 +24,8 @@ Use `archweave rules list` and `archweave rules explain <ruleId>` for option sch
 
 ## Severities, fingerprints, and extensibility
 
+Naming-rule regular expressions use RE2JS boolean substring matching, with a 512-character pattern limit. Use anchors when a whole name must match. RE2 syntax excludes JavaScript lookahead, lookbehind, and backreferences; unsupported patterns fail during configuration validation instead of falling back to JavaScript. Some edge-case semantics differ from JavaScript `RegExp`; review existing patterns during migration. See the [RE2 syntax reference](https://github.com/google/re2/wiki/Syntax) and [RE2JS documentation](https://github.com/le0pard/re2js).
+
 - **Severities**: `off`, `info`, `warn`, `error`. Only `error` causes `check` exit code `1`.
 - **Stable fingerprints**: SHA-256 over canonical `(ruleId, file, target, specifier, edgeKind, fingerprintKey, occurrence)`. Moving lines or adding comments above an offending import does not alter its fingerprint.
 - **Baselines**: `.archweave/baseline.json` records suppressed fingerprints (`existing`), flags newly introduced violations (`new`), and reports `resolved`, `stale`, and configuration compatibility (`configDigest`).

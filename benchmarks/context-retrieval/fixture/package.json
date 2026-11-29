@@ -1,0 +1,5 @@
+{
+  "name": "context-benchmark-fixture",
+  "private": true,
+  "type": "module"
+}

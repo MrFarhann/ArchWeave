@@ -10,13 +10,14 @@ ArchWeave is a local-first architecture intelligence and enforcement platform fo
 - **Architecture model & presets**: Supports layers, features, domains, modules, public APIs, internal boundaries, workspace-wide policies, package-specific policies, and 9 configurable presets (`type-based`, `feature-based`, `domain-based`, `feature-sliced-design`, `atomic-design`, `layered`, `clean`, `hexagonal`, `custom`). Structural observation (`inspectArchitectureCandidates`) remains strictly separate from enforcement; conventions are never enforced without explicit configuration.
 - **Architecture rule engine**: 13 built-in rules (`no-circular-dependencies`, `no-forbidden-imports`, `no-cross-feature-imports`, `no-cross-domain-imports`, `no-layer-violations`, `enforce-public-api`, `no-deep-imports`, `no-unresolved-imports`, `file-naming-convention`, `directory-naming-convention`, `max-module-dependencies`, `max-file-dependencies`, `restricted-external-dependencies`), runtime-validated schemas, `off`/`info`/`warn`/`error` severities, workspace/package/path overrides, custom rules, and adapter rule hooks.
 - **Baseline system**: Line-shift-stable SHA-256 violation fingerprints, `.archweave/baseline.json` creation and comparison (`existing`, `new`, `resolved`, `stale`), and configuration compatibility digests.
+- **Agent intelligence preview**: Deterministic context ranking, evidence-backed location and similar-module suggestions, Git-aware change reports, project-local agent guidance generation, and a local read-only MCP server with 19 tools. See [agent workflows](docs/AGENTS.md) and [context retrieval](docs/CONTEXT.md).
 - **CLI & dogfooding**: `init`, `doctor`, `scan`, `graph`, `search`, `dependencies`, `dependents`, `impact`, `check`, `rules list`, `rules explain`, `baseline create`, and `baseline compare` with `--json` stdout isolation and consistent exit codes (`0` clean, `1` blocking violations, `2` errors/invalid config/incomplete analysis). ArchWeave validates its own monorepo boundaries via `archweave.config.json` in CI.
 
 ## Experimental & incomplete areas
 
 - React, Next.js, Vue.js, Nuxt, NestJS, and Angular currently provide **framework detection and rule-registration contracts only**, not dedicated framework AST/semantic analysis or built-in framework rules. Vue SFCs (`.vue`) are discovered as candidates but not parsed.
 - Semantic reference coverage across complex workspace setups and dynamic imports/CommonJS remains partial.
-- Phase 3 capabilities (**MCP Server**, **Agent Context Engine**, `AGENTS.md` sync, and Agent Skills generation) have pure public TypeScript contracts defined in `@archweave/core`, with implementation planned for the next milestone.
+- Phase 3 remains in progress. MCP reuses an in-memory snapshot that is **not verified against current files** until `refresh_project` runs a full scan. Context scores are ranking signals and token budgets are estimates; architecture and graph coverage are partial. Change reports select Git paths but analyze the current working tree, not the staged index or historical commit contents. New violations are unknown without a compatible, complete architecture baseline.
 
 Stable v1.0.0 requires dedicated, tested support for JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular. Detection alone is not support. See [roadmap](docs/ROADMAP.md) and [implementation status](IMPLEMENTATION_STATUS.md).
 
@@ -31,6 +32,9 @@ node packages/cli/dist/index.js check
 node packages/cli/dist/index.js check fixtures/architecture-presets/feature-based --json
 node packages/cli/dist/index.js rules list
 node packages/cli/dist/index.js scan fixtures/monorepo --json
+node packages/cli/dist/index.js context "architecture validation" --json
+node packages/cli/dist/index.js agents sync --dry-run
+node packages/cli/dist/index.js mcp serve .
 ```
 
 Run `pnpm typecheck`, `pnpm lint`, and `pnpm test` for full local verification. Package names are provisional and have not been published to npm.
@@ -40,7 +44,7 @@ Run `pnpm typecheck`, `pnpm lint`, and `pnpm test` for full local verification. 
 - [Product](docs/PRODUCT.md), [architecture](docs/ARCHITECTURE.md), [specification](docs/SPECIFICATION.md), and [roadmap](docs/ROADMAP.md)
 - [CLI specification](docs/CLI_SPEC.md), [rule engine](docs/RULE_ENGINE.md), [configuration](docs/CONFIGURATION.md), and [graph schema](docs/GRAPH_SCHEMA.md)
 - [Plugin & adapter API](docs/PLUGIN_API.md), [security](docs/SECURITY.md), [testing](docs/TESTING.md), and [benchmarks](docs/BENCHMARKS.md)
-- [MCP specification (Phase 3 planned)](docs/MCP_SPEC.md)
-- ADRs: [0001 Adapter Boundary](docs/adr/0001-adapter-boundary.md), [0002 Workspace Evidence](docs/adr/0002-workspace-evidence.md), [0003 Architecture Enforcement & Baselines](docs/adr/0003-architecture-enforcement-and-baselines.md)
+- [MCP specification](docs/MCP_SPEC.md), [context retrieval](docs/CONTEXT.md), and [agent workflows](docs/AGENTS.md)
+- ADRs: [0001 Adapter Boundary](docs/adr/0001-adapter-boundary.md), [0002 Workspace Evidence](docs/adr/0002-workspace-evidence.md), [0003 Architecture Enforcement & Baselines](docs/adr/0003-architecture-enforcement-and-baselines.md), [0004 Agent Intelligence](docs/adr/0004-agent-intelligence.md)
 
 Licensed under the [MIT License](LICENSE).

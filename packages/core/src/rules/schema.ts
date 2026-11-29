@@ -1,3 +1,4 @@
+import { RE2JS } from 're2js';
 import type { RuleOptionSchema } from './types.js';
 
 export function isPlainObject(
@@ -108,17 +109,19 @@ export function assertStringArray(
 export function assertNonEmptyRegExp(
   contextLabel: string,
   pattern: string,
-): RegExp {
+): RE2JS {
   if (pattern.length > 512) {
     throw new Error(
       `Invalid regex in ${contextLabel}: pattern exceeds 512 characters`,
     );
   }
   try {
-    return new RegExp(pattern);
+    // Keep the default flags: opt-in lookbehind is deliberately disabled.
+    // `.test()` performs a substring search, matching the previous API shape.
+    return RE2JS.compile(pattern);
   } catch (error) {
     throw new Error(
-      `Invalid regex in ${contextLabel}: ${error instanceof Error ? error.message : String(error)}`,
+      `Invalid or unsupported RE2 regex in ${contextLabel}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }

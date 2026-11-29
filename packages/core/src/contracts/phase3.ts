@@ -1,6 +1,6 @@
 /**
  * Phase 3 public contracts (MCP Server, Agent Context Engine, Agent Instructions/Skills).
- * Contracts only: implementations arrive in Phase 3 without empty placeholders.
+ * Public contracts for Phase 3 agent-facing features.
  */
 
 export interface ContextRetrievalRequest {
@@ -11,6 +11,24 @@ export interface ContextRetrievalRequest {
   readonly maxFiles?: number;
   readonly includeTests?: boolean;
   readonly includeImpact?: boolean;
+  /** Static graph expansion depth, 0–5; defaults to 1. */
+  readonly traversalDepth?: number;
+  /** Optional ranking signal weights; each must be an integer from 0 to 1000. */
+  readonly rankingWeights?: Partial<ContextRankingWeights>;
+}
+
+export interface ContextRankingWeights {
+  readonly path: number;
+  readonly exactSymbol: number;
+  readonly partialSymbol: number;
+  readonly package: number;
+  readonly module: number;
+  readonly layer: number;
+  readonly feature: number;
+  readonly domain: number;
+  readonly dependency: number;
+  readonly dependent: number;
+  readonly test: number;
 }
 
 export interface ContextFileEntry {
@@ -21,8 +39,36 @@ export interface ContextFileEntry {
   readonly feature?: string;
   readonly domain?: string;
   readonly isPublicApi: boolean;
+  /** Classified internal status, when classification is available. */
+  readonly isInternal?: boolean;
+  /** Effective settings include disabled rules to make overrides explicit. */
+  readonly effectiveRules?: readonly {
+    readonly ruleId: string;
+    readonly severity: 'off' | 'info' | 'warn' | 'error';
+  }[];
+  /** Applicable file naming policy; user-provided regex and messages are not exposed. */
+  readonly namingConventions?: readonly {
+    readonly kind: 'file';
+    readonly severity: 'info' | 'warn' | 'error';
+    readonly style?:
+      | 'kebab-case'
+      | 'camelCase'
+      | 'PascalCase'
+      | 'snake_case'
+      | 'SCREAMING_SNAKE_CASE';
+    readonly hasRegex: boolean;
+    readonly hasPrefix: boolean;
+    readonly hasSuffix: boolean;
+    readonly stripAllExtensions: boolean;
+  }[];
   readonly relevanceReason: string;
   readonly score: number;
+}
+
+export interface ContextModuleReference {
+  readonly packagePath: string;
+  readonly kind: 'module' | 'feature' | 'domain';
+  readonly key: string;
 }
 
 export interface ContextBundle {
@@ -31,6 +77,42 @@ export interface ContextBundle {
   readonly files: readonly ContextFileEntry[];
   readonly boundaryConstraints: readonly string[];
   readonly truncated: boolean;
+  readonly task?: string;
+  readonly relevantPackages?: readonly string[];
+  readonly relevantModules?: readonly ContextModuleReference[];
+  readonly relatedTests?: readonly string[];
+  readonly affectedModules?: readonly ContextModuleReference[];
+  readonly symbols?: readonly {
+    file: string;
+    name: string;
+    kind: string;
+    line: number;
+    column: number;
+  }[];
+  readonly limitations?: readonly string[];
+  /** Approximate JSON response size in tokens, not a model-specific tokenizer count. */
+  readonly estimatedTokens?: number;
+  /** Findings affecting selected files; messages and configuration text are excluded. */
+  readonly violations?: readonly {
+    readonly ruleId: string;
+    readonly severity: 'info' | 'warn' | 'error';
+    readonly file: string;
+    readonly line: number;
+    readonly column: number;
+    readonly fingerprint: string;
+  }[];
+}
+
+/** Fields guaranteed by the context builder, while legacy bundles remain valid. */
+export interface BuiltContextBundle extends ContextBundle {
+  readonly symbols: NonNullable<ContextBundle['symbols']>;
+  readonly limitations: readonly string[];
+  readonly estimatedTokens: number;
+  readonly violations: NonNullable<ContextBundle['violations']>;
+  readonly relevantPackages: readonly string[];
+  readonly relevantModules: readonly ContextModuleReference[];
+  readonly relatedTests: readonly string[];
+  readonly affectedModules: readonly ContextModuleReference[];
 }
 
 export interface McpToolInputSchema {

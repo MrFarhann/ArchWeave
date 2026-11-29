@@ -356,11 +356,25 @@ function validateNamingRules(ruleId: string, raw: unknown): NamingRuleConfig[] {
   });
 }
 
-function matchesNamingRule(value: string, rule: NamingRuleConfig): boolean {
+function matchesNamingRule(
+  value: string,
+  rule: NamingRuleConfig,
+  cache: Map<string, ReturnType<typeof assertNonEmptyRegExp>>,
+): boolean {
   if (rule.prefix && !value.startsWith(rule.prefix)) return false;
   if (rule.suffix && !value.endsWith(rule.suffix)) return false;
   if (rule.regex) {
-    return assertNonEmptyRegExp('naming-rule', rule.regex).test(value);
+    let compiled = cache.get(rule.regex);
+    if (!compiled) {
+      compiled = assertNonEmptyRegExp('naming-rule', rule.regex);
+      // Limit per-evaluation cache memory when configurations contain many patterns.
+      if (cache.size >= 8) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.set(rule.regex, compiled);
+    }
+    return compiled.test(value);
   }
   if (rule.style) {
     let candidate = value;
@@ -477,7 +491,8 @@ export const noCircularDependenciesRule: TypedArchitectureRule<CircularOptions> 
         for (const cycle of cycles) {
           if (!cycle.some((file) => context.activeFiles.has(file))) continue;
           const witness = findCycleWitness(cycle, consideredEdges);
-          const primary = cycle[0];
+          const primary = cycle.find((file) => context.activeFiles.has(file));
+          if (!primary) continue;
           const cycleSet = new Set(cycle.filter((file) => file !== primary));
           const loc = firstMatchingLocation(
             primary,
@@ -508,7 +523,12 @@ export const noCircularDependenciesRule: TypedArchitectureRule<CircularOptions> 
 
       if (scope === 'package' || scope === 'both') {
         for (const pkgCycle of findPackageCycles(context)) {
-          const primaryPkg = pkgCycle[0];
+          const primaryPkg = pkgCycle.find((pkg) =>
+            context.activeFiles.has(
+              pkg === '.' ? 'package.json' : `${pkg}/package.json`,
+            ),
+          );
+          if (!primaryPkg) continue;
           const manifestFile =
             primaryPkg === '.' ? 'package.json' : `${primaryPkg}/package.json`;
           violations.push({
@@ -516,13 +536,13 @@ export const noCircularDependenciesRule: TypedArchitectureRule<CircularOptions> 
             line: 1,
             column: 1,
             target: pkgCycle[pkgCycle.length - 1],
-            message: `Circular package dependency detected: ${pkgCycle.join(' <-> ')}`,
+            message: `Circular package dependency group detected: ${pkgCycle.join(', ')}`,
             remediation:
               'Invert or extract shared package contracts into a foundational package.',
             fingerprintKey: `pkg-cycle:${pkgCycle.join('|')}`,
             evidence: {
               file: manifestFile,
-              paths: [[...pkgCycle, primaryPkg]],
+              details: { packages: pkgCycle },
             },
           });
         }
@@ -1514,6 +1534,10 @@ export const fileNamingConventionRule: TypedArchitectureRule<NamingOptions> = {
   evaluate(context) {
     const violations: RuleDraftViolation[] = [];
     const { rules: optionRules, defaultStyle, ignore } = context.options;
+    const regexCache = new Map<
+      string,
+      ReturnType<typeof assertNonEmptyRegExp>
+    >();
 
     for (const file of context.activeFiles) {
       const cls = context.classification.classifications.get(file);
@@ -1560,7 +1584,7 @@ export const fileNamingConventionRule: TypedArchitectureRule<NamingOptions> = {
             base.lastIndexOf('.') <= 0 ? base.length : base.lastIndexOf('.'),
           );
 
-      if (!matchesNamingRule(stem, activeRule)) {
+      if (!matchesNamingRule(stem, activeRule, regexCache)) {
         const expected =
           activeRule.regex ??
           [
@@ -1646,6 +1670,10 @@ export const directoryNamingConventionRule: TypedArchitectureRule<NamingOptions>
     evaluate(context) {
       const violations: RuleDraftViolation[] = [];
       const { rules: optionRules, defaultStyle, ignore } = context.options;
+      const regexCache = new Map<
+        string,
+        ReturnType<typeof assertNonEmptyRegExp>
+      >();
 
       const directories = new Map<string, string>();
       for (const file of context.activeFiles) {
@@ -1684,7 +1712,7 @@ export const directoryNamingConventionRule: TypedArchitectureRule<NamingOptions>
         if (!activeRule) continue;
 
         const segment = path.posix.basename(dir);
-        if (!matchesNamingRule(segment, activeRule)) {
+        if (!matchesNamingRule(segment, activeRule, regexCache)) {
           const expected =
             activeRule.regex ??
             [
@@ -1776,8 +1804,18 @@ export const maxModuleDependenciesRule: TypedArchitectureRule<MaxDependenciesOpt
         string,
         { label: string; representativeFile: string; targets: Set<string> }
       >();
+      const activeUnits = new Map<string, string>();
+      for (const file of context.activeFiles) {
+        const cls = classifications.get(file);
+        if (!cls) continue;
+        const key =
+          cls.feature ??
+          cls.domain ??
+          cls.moduleScopeKey ??
+          `pkg:${cls.packagePath}`;
+        if (!activeUnits.has(key)) activeUnits.set(key, file);
+      }
       for (const edge of context.analysis.edges) {
-        if (!context.activeFiles.has(edge.from)) continue;
         if (ignoreTypeOnly && isTypeOnlyEdge(edge)) continue;
         const fromClass = classifications.get(edge.from);
         if (!fromClass) continue;
@@ -1794,11 +1832,14 @@ export const maxModuleDependenciesRule: TypedArchitectureRule<MaxDependenciesOpt
           fromClass.packageName ??
           fromClass.packagePath;
 
+        const representativeFile = activeUnits.get(unitKey);
+        if (!representativeFile) continue;
+
         let bucket = moduleDeps.get(unitKey);
         if (!bucket) {
           bucket = {
             label: unitLabel,
-            representativeFile: edge.from,
+            representativeFile,
             targets: new Set(),
           };
           moduleDeps.set(unitKey, bucket);

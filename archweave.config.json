@@ -11,7 +11,8 @@
       "core": ["packages/core/**"],
       "language-adapters": ["packages/language-adapters/**"],
       "framework-adapters": ["packages/framework-adapters/**"],
-      "cli": ["packages/cli/**"]
+      "cli": ["packages/cli/**"],
+      "mcp": ["packages/mcp/**"]
     },
     "boundaries": [
       {
@@ -23,7 +24,9 @@
           "framework-adapters",
           "packages/cli",
           "packages/language-adapters",
-          "packages/framework-adapters"
+          "packages/framework-adapters",
+          "mcp",
+          "packages/mcp"
         ],
         "message": "Phase 3 contracts must stay independent of runtime services, CLI, and adapters."
       },
@@ -59,6 +62,20 @@
         "from": ["packages/cli", "@archweave/cli"],
         "disallow": ["packages/studio*", "@archweave/studio*"],
         "message": "@archweave/cli must not depend on Studio packages."
+      },
+      {
+        "from": ["packages/mcp", "@archweave/mcp"],
+        "allow": [
+          "packages/mcp",
+          "@archweave/mcp",
+          "packages/core",
+          "@archweave/core",
+          "packages/language-adapters",
+          "@archweave/language-adapters",
+          "packages/framework-adapters",
+          "@archweave/framework-adapters"
+        ],
+        "message": "@archweave/mcp may depend only on core and framework adapters inside this workspace."
       }
     ]
   },
@@ -82,7 +99,8 @@
             "from": [
               "packages/core",
               "packages/language-adapters",
-              "packages/framework-adapters"
+              "packages/framework-adapters",
+              "packages/mcp"
             ],
             "message": "CLI dependency \"commander\" must remain confined to @archweave/cli."
           }

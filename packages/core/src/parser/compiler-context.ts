@@ -5,7 +5,11 @@ import type {
   AnalysisDiagnostic,
   SemanticModuleResolver,
 } from '../analysis-types.js';
-import { MAX_INPUT_BYTES, slash } from '../discovery/source-files.js';
+import {
+  isSensitiveComponent,
+  MAX_INPUT_BYTES,
+  slash,
+} from '../discovery/source-files.js';
 
 /** Compiler and configuration reads are constrained to real paths under the root. */
 export function createCompilerContext(
@@ -29,9 +33,7 @@ export function createCompilerContext(
     );
   };
   const sensitive = (candidate: string) =>
-    candidate
-      .split(path.sep)
-      .some((part) => part.toLowerCase().startsWith('.env'));
+    candidate.split(path.sep).some(isSensitiveComponent);
   const resolveAllowed = (file: string): string | undefined => {
     const absolute = path.resolve(file);
     const cached = allowedCache.get(absolute);

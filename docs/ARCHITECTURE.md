@@ -12,6 +12,12 @@ The architecture model supports layers, features, domains, modules, public APIs,
 
 Structural detection (`inspectArchitectureCandidates`) is strictly separated from rule enforcement (`evaluateArchitecture`). No architectural convention is enforced without explicit configuration in `archweave.config.json` or explicit CLI flags.
 
-## Framework boundary and Phase 3 contracts
+## Agent services
 
-React, Next.js, Vue.js, Nuxt, NestJS, and Angular currently provide detection and file-matching adapters only. `FrameworkAdapter` supports optional rule contribution hooks (`rules` / `createRules()`), while core owns rule registration, configuration validation, and evaluation. Phase 3 MCP and Agent Context Engine interfaces live as pure contracts in `@archweave/core` (`src/contracts/phase3.ts`). See [ADR 0001](adr/0001-adapter-boundary.md), [ADR 0002](adr/0002-workspace-evidence.md), and [ADR 0003](adr/0003-architecture-enforcement-and-baselines.md).
+The core exposes deterministic context ranking, location and similar-module suggestions, change reports, and managed agent guidance. CLI and the read-only MCP package call the same services. MCP keeps a caller-owned in-memory analysis session; `refresh_project` performs a full rescan, while reused snapshots are explicitly unverified. There is no file watcher or persistent incremental index. Context uses configured policy classification but only reports a subset of policy constraints; ranking and impact depend on incomplete static evidence.
+
+Git-aware reports select changed paths from Git but validate the current working tree. They distinguish current findings affecting those paths from newly introduced findings, which are only known relative to a compatible architecture baseline. See [ADR 0004](adr/0004-agent-intelligence.md).
+
+## Framework boundary
+
+React, Next.js, Vue.js, Nuxt, NestJS, and Angular currently provide detection and file-matching adapters only. `FrameworkAdapter` supports optional rule contribution hooks (`rules` / `createRules()`), while core owns rule registration, configuration validation, and evaluation. See [ADR 0001](adr/0001-adapter-boundary.md), [ADR 0002](adr/0002-workspace-evidence.md), and [ADR 0003](adr/0003-architecture-enforcement-and-baselines.md).
