@@ -26,7 +26,7 @@ ArchWeave is an active preview release. Phase 2 architecture enforcement and sel
 ## Verification
 
 - Local Windows (Node.js 22.18.0): `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, and `pnpm test` passed; **149 tests passed**. `node packages/cli/dist/index.js check` reported 0 errors, 0 warnings, and 0 info findings. The real stdio integration covers both supported protocol eras and a CLI-to-MCP violation/fix workflow. A CLI integration test first exceeded its five-second timeout under parallel load; the multi-process test now has a 30-second timeout and the complete suite passed on rerun.
-- The previous Phase 2 commit `9b16a3e` passed the Ubuntu, macOS, and Windows matrix in [GitHub Actions run 46139028891](https://github.com/MrFarhann/ArchWeave/actions/runs/46139028891). The current changes have not yet been verified by that cross-platform matrix.
-- `node benchmarks/context-retrieval/run.mjs --k 5 --iterations 3` completed on six synthetic tasks. Its measured metrics are fixture-specific and do not establish real-world performance. Current Phase 3 changes have not been run on the remote cross-platform matrix.
+- Phase 3 implementation commit `0d991c3` passed the Ubuntu, macOS, and Windows matrix in [GitHub Actions run 46267631413](https://github.com/MrFarhann/ArchWeave/actions/runs/46267631413).
+- `node benchmarks/context-retrieval/run.mjs --k 5 --iterations 3` completed on six synthetic tasks. Its measured metrics are fixture-specific and do not establish real-world performance.
 
 Next: implement verified freshness and incremental indexing; expand context coverage beyond selected boundary and naming policies; analyze historical/staged content before drawing Git-relative conclusions; and validate dedicated framework semantics and cross-platform production behavior.
