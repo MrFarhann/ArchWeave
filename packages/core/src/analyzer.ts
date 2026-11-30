@@ -15,6 +15,7 @@ import {
 } from './discovery/source-files.js';
 import { DirectedGraph } from './graph/index.js';
 import { createCompilerContext } from './parser/compiler-context.js';
+import type { CompilerSourceCache } from './parser/source-cache.js';
 import { parseSource } from './parser/parse-source.js';
 import { collectReferences } from './semantic/references.js';
 
@@ -34,6 +35,7 @@ export function analyzeProject(
   resolveSemanticModule?: SemanticModuleResolver,
   discoveryOptions?: DiscoveryOptions,
   tracker?: InputTracker,
+  sourceCache?: CompilerSourceCache,
 ): AnalysisResult {
   const diagnostics: AnalysisDiagnostic[] = [];
   const { root, files, candidateFiles } = discoverSourceFiles(
@@ -52,6 +54,7 @@ export function analyzeProject(
     files,
     resolveSemanticModule,
     tracker,
+    sourceCache,
   );
   const groups = new Map<
     string,
@@ -67,10 +70,11 @@ export function analyzeProject(
     group.files.push(file);
     groups.set(key, group);
   }
-  for (const group of groups.values()) {
+  for (const [groupKey, group] of groups) {
     const program = compiler.createProgram(
       group.files.map((file) => path.join(root, file)),
       group.options,
+      groupKey,
     );
     const checker = program.getTypeChecker();
     for (const file of group.files) {
@@ -102,6 +106,7 @@ export function analyzeProject(
       if (tracker) tracker.withOwner(path.join(root, file), parse);
       else parse();
       references.push(...collectReferences(root, file, source, checker, known));
+      sourceCache?.recordReanalysis(path.join(root, file));
     }
   }
   return {

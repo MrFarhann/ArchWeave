@@ -17,6 +17,11 @@ import {
 } from '../analysis-service.js';
 import { isSensitiveComponent } from '../discovery/source-files.js';
 import { InputTracker, type AnalysisInputManifest } from '../input-tracking.js';
+import { planInvalidation } from '../indexing/index.js';
+import {
+  CompilerSourceCache,
+  isSafeModuleText,
+} from '../parser/source-cache.js';
 export type {
   AnalysisInput,
   AnalysisInputManifest,
@@ -30,6 +35,19 @@ export interface AnalysisSessionSnapshot {
   readonly complete: boolean;
   /** Available only when this generation passed point-in-time verification. */
   readonly inputManifest?: AnalysisInputManifest;
+  readonly execution: AnalysisExecution;
+}
+
+/** Counts refer to discovered source files, not compiler-host invocations. */
+export interface AnalysisExecution {
+  readonly analysisMode: 'full' | 'incremental' | 'reused';
+  readonly totalFiles: number;
+  readonly reusedFiles: number;
+  readonly reparsedFiles: number;
+  readonly reanalyzedFiles: number;
+  readonly invalidatedFiles: number;
+  readonly fallbackReasons: readonly string[];
+  readonly analysisGeneration: string | null;
 }
 
 export interface AnalysisSessionOptions {
@@ -50,6 +68,8 @@ function copySnapshot(
       Object.freeze(input);
     }
     Object.freeze(copy.inputManifest.inputs);
+    Object.freeze(copy.inputManifest.discoveredFiles);
+    Object.freeze(copy.inputManifest.capabilities);
     Object.freeze(copy.inputManifest.limitations);
     Object.freeze(copy.inputManifest);
   }
@@ -88,8 +108,19 @@ const relevantNames = new Set([
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 /** Digest source-discovery inputs. Compiler probes are tracked separately. */
-function fingerprint(root: string): string | undefined {
+interface DiscoveryFingerprint {
+  digest: string;
+  entries: Map<string, string>;
+  changedText: Map<string, string>;
+}
+
+function fingerprint(
+  root: string,
+  previous?: DiscoveryFingerprint,
+): DiscoveryFingerprint | undefined {
   const hash = createHash('sha256');
+  const inventory = new Map<string, string>();
+  const changedText = new Map<string, string>();
   let entriesSeen = 0;
   let totalBytes = 0;
   try {
@@ -134,6 +165,7 @@ function fingerprint(root: string): string | undefined {
           ]),
         );
         if (info.isDirectory()) {
+          inventory.set(rel, 'directory');
           visit(absolute, rel, depth + 1);
         } else if (info.isFile()) {
           const oversized = info.size > MAX_FILE_BYTES;
@@ -200,6 +232,27 @@ function fingerprint(root: string): string | undefined {
             ]),
           );
           hash.update(contents);
+          const fileDigest = createHash('sha256')
+            .update(
+              JSON.stringify([
+                info.size,
+                info.mtimeMs,
+                info.ctimeMs,
+                info.dev,
+                info.ino,
+                oversized,
+              ]),
+            )
+            .update(contents)
+            .digest('hex');
+          inventory.set(rel, fileDigest);
+          if (
+            previous &&
+            previous.entries.get(rel) !== fileDigest &&
+            relevant.test(rel) &&
+            !oversized
+          )
+            changedText.set(rel, contents.toString('utf8'));
         }
       }
       const after = lstatSync(directory);
@@ -212,7 +265,7 @@ function fingerprint(root: string): string | undefined {
       }
     }
     visit(root, '', 0);
-    return hash.digest('hex');
+    return { digest: hash.digest('hex'), entries: inventory, changedText };
   } catch {
     return undefined;
   }
@@ -224,7 +277,8 @@ export class AnalysisSession {
   readonly #options: CheckWorkspaceOptions;
   readonly #registriesAreStable: boolean;
   #snapshot?: AnalysisSessionSnapshot;
-  #fingerprint?: string;
+  #fingerprint?: DiscoveryFingerprint;
+  #sourceCache?: CompilerSourceCache;
   #tracker?: InputTracker;
   #inFlight?: Promise<AnalysisSessionSnapshot>;
 
@@ -240,22 +294,112 @@ export class AnalysisSession {
       sessionOptions.registriesAreStable === true;
   }
 
-  /** Full refresh; concurrent callers share the same in-flight analysis. */
+  /** Refresh changed inputs; concurrent callers share one generation. */
   refresh(): Promise<AnalysisSessionSnapshot> {
     if (this.#inFlight) return this.#inFlight.then(copySnapshot);
-    const before = fingerprint(this.root);
+    const before = fingerprint(this.root, this.#fingerprint);
     const tracker = new InputTracker(this.root);
+    for (const [file, digest] of before?.entries ?? [])
+      if (digest !== 'directory')
+        tracker.observe(path.join(this.root, file), true);
+    const previous = this.#snapshot;
+    const previousFingerprint = this.#fingerprint;
+    const observed = this.#tracker?.resample();
+    let plan: ReturnType<typeof planInvalidation> | undefined;
+    const fallbackReasons: string[] = [];
+    if (
+      previous &&
+      previousFingerprint &&
+      before &&
+      observed?.verify() &&
+      previous.inputManifest
+    ) {
+      const currentManifest = observed.manifest('', before.digest);
+      const combine = (
+        discovery: DiscoveryFingerprint,
+        manifest: AnalysisInputManifest,
+      ) => {
+        const entries = new Map<string, string | null>(discovery.entries);
+        for (const input of manifest.inputs) {
+          const tracked = JSON.stringify([
+            input.kind,
+            input.state,
+            input.fingerprint,
+          ]);
+          entries.set(
+            input.path,
+            JSON.stringify([entries.get(input.path) ?? null, tracked]),
+          );
+        }
+        return [...entries].map(([file, digest]) => ({ path: file, digest }));
+      };
+      const dependencies = [
+        ...previous.report.analysis.edges.flatMap((edge) =>
+          edge.to ? [{ from: edge.from, to: edge.to }] : [],
+        ),
+        ...previous.inputManifest.inputs.flatMap((input) =>
+          input.owners.map((owner) => ({ from: owner, to: input.path })),
+        ),
+      ];
+      // This inventory is used only to decide whether parsed syntax can be reused.
+      // It does not assert completeness of semantic dependencies: every checker,
+      // reference, graph and rule is recomputed for the current generation.
+      plan = planInvalidation({
+        previous: combine(previousFingerprint, previous.inputManifest),
+        current: combine(before, currentManifest),
+        dependencies,
+        complete: true,
+      });
+      if (plan.added.length || plan.removed.length)
+        fallbackReasons.push('Input added, deleted, or renamed');
+      const known = new Set(previous.report.analysis.files);
+      if (plan.changed.some((file) => !known.has(file)))
+        fallbackReasons.push(
+          'Configuration, resolution probe, or other non-source input changed',
+        );
+      if (
+        plan.changed.some(
+          (file) =>
+            known.has(file) &&
+            (!this.#sourceCache?.isSafeModule(path.join(this.root, file)) ||
+              !isSafeModuleText(file, before.changedText.get(file) ?? '')),
+        )
+      )
+        fallbackReasons.push('Global or unsupported source change');
+      if (!plan.changed.length)
+        fallbackReasons.push('No supported source modification identified');
+    } else if (previous) {
+      fallbackReasons.push(
+        'Previous generation or current inputs could not be verified',
+      );
+    }
+    const incremental =
+      !!plan && fallbackReasons.length === 0 && !!this.#sourceCache;
+    const sourceCache = new CompilerSourceCache(
+      incremental ? this.#sourceCache : undefined,
+    );
     const work = (async () => {
       try {
-        const report = await checkWorkspace(this.root, this.#options, tracker);
+        const report = await checkWorkspace(
+          this.root,
+          this.#options,
+          tracker,
+          sourceCache,
+        );
         const after = fingerprint(this.root);
         const verified =
           this.#registriesAreStable &&
           before !== undefined &&
-          before === after &&
+          after !== undefined &&
+          before.digest === after.digest &&
           tracker.verify();
         const inventory =
-          verified && after ? tracker.manifest('', after) : undefined;
+          verified && after
+            ? {
+                ...tracker.manifest('', after.digest),
+                discoveredFiles: [...report.analysis.files],
+              }
+            : undefined;
         const inputManifest = inventory
           ? {
               ...inventory,
@@ -264,8 +408,26 @@ export class AnalysisSession {
                 .digest('hex'),
             }
           : undefined;
+        const execution: AnalysisExecution = {
+          analysisMode:
+            incremental && sourceCache.reusedFiles > 0 ? 'incremental' : 'full',
+          totalFiles: report.analysis.files.length,
+          reusedFiles: sourceCache.reusedFiles,
+          reparsedFiles: sourceCache.reparsedFiles,
+          reanalyzedFiles: sourceCache.reanalyzedFiles,
+          invalidatedFiles: plan
+            ? plan.invalidated.filter(
+                (file) =>
+                  report.analysis.files.includes(file) ||
+                  previous?.report.analysis.files.includes(file),
+              ).length
+            : report.analysis.files.length,
+          fallbackReasons,
+          analysisGeneration: inputManifest?.analysisGeneration ?? null,
+        };
         const snapshot: AnalysisSessionSnapshot = {
           report,
+          execution,
           analyzedAt: new Date().toISOString(),
           freshness: verified ? 'freshly-analyzed' : 'not-verified',
           complete: !report.analysis.diagnostics.some(
@@ -276,11 +438,13 @@ export class AnalysisSession {
         this.#snapshot = snapshot;
         this.#fingerprint = verified ? after : undefined;
         this.#tracker = verified ? tracker : undefined;
+        this.#sourceCache = verified ? sourceCache : undefined;
         return snapshot;
       } catch (error) {
         this.#snapshot = undefined;
         this.#fingerprint = undefined;
         this.#tracker = undefined;
+        this.#sourceCache = undefined;
         throw error;
       }
     })();
@@ -299,10 +463,22 @@ export class AnalysisSession {
       const current = fingerprint(this.root);
       if (
         current !== undefined &&
-        current === this.#fingerprint &&
+        current.digest === this.#fingerprint.digest &&
         this.#tracker?.verify()
       ) {
-        return copySnapshot({ ...this.#snapshot, freshness: 'fresh' });
+        return copySnapshot({
+          ...this.#snapshot,
+          freshness: 'fresh',
+          execution: {
+            ...this.#snapshot.execution,
+            analysisMode: 'reused',
+            reusedFiles: 0,
+            reparsedFiles: 0,
+            reanalyzedFiles: 0,
+            invalidatedFiles: 0,
+            fallbackReasons: [],
+          },
+        });
       }
     }
     return this.refresh();

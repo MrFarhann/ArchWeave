@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { InputTracker } from './input-tracking.js';
+import type { CompilerSourceCache } from './parser/source-cache.js';
 import { analyzeProject, findCycles, type AnalysisResult } from './analyzer.js';
 import type { ProjectAnalysis } from './analysis-types.js';
 import {
@@ -250,6 +251,7 @@ export async function checkWorkspace(
   root: string,
   options: CheckWorkspaceOptions = {},
   tracker?: InputTracker,
+  sourceCache?: CompilerSourceCache,
 ): Promise<WorkspaceCheckReport> {
   const adapterRegistry =
     options.adapterRegistry ?? new FrameworkAdapterRegistry();
@@ -278,6 +280,7 @@ export async function checkWorkspace(
       ? { include: config.include, exclude: config.exclude }
       : undefined,
     tracker,
+    sourceCache,
   );
   const analysis = buildProjectAnalysisFromWorkspace(
     workspace,

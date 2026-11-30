@@ -121,6 +121,7 @@ function output(
       freshness: snapshot.freshness,
       analyzedAt: snapshot.analyzedAt,
       complete: snapshot.complete,
+      execution: snapshot.execution,
       sensitivePathsRedacted: state.redacted,
       limitations,
     },

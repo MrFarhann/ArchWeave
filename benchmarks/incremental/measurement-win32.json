@@ -1,0 +1,79 @@
+{
+  "methodology": {
+    "description": "One run on a synthetic temporary workspace with four dependency branches. Times include session verification and report cloning; the separate full analysis uses checkWorkspace directly. No speedup is inferred from one run.",
+    "sourceFiles": 120,
+    "stages": [
+      "initial session analysis",
+      "unchanged verified query",
+      "existing source edit",
+      "independent full analysis",
+      "configuration edit with full fallback"
+    ]
+  },
+  "environment": {
+    "node": "v22.18.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13400F"
+  },
+  "timingsMs": {
+    "initial": 479.3139,
+    "unchanged": 183.4663999999999,
+    "incremental": 655.0426,
+    "independentFull": 130.2122999999999,
+    "fallback": 633.8059999999998
+  },
+  "execution": {
+    "initial": {
+      "analysisMode": "full",
+      "totalFiles": 120,
+      "reusedFiles": 0,
+      "reparsedFiles": 120,
+      "reanalyzedFiles": 120,
+      "invalidatedFiles": 120,
+      "fallbackReasons": [],
+      "analysisGeneration": "eaa41b99530fc45389b1c099506f98e076225f62a63ad37dae67fce2bf414191"
+    },
+    "unchanged": {
+      "analysisMode": "reused",
+      "totalFiles": 120,
+      "reusedFiles": 0,
+      "reparsedFiles": 0,
+      "reanalyzedFiles": 0,
+      "invalidatedFiles": 0,
+      "fallbackReasons": [],
+      "analysisGeneration": "eaa41b99530fc45389b1c099506f98e076225f62a63ad37dae67fce2bf414191"
+    },
+    "incremental": {
+      "analysisMode": "incremental",
+      "totalFiles": 120,
+      "reusedFiles": 119,
+      "reparsedFiles": 1,
+      "reanalyzedFiles": 120,
+      "invalidatedFiles": 1,
+      "fallbackReasons": [],
+      "analysisGeneration": "5db25349fc5189474973f5f2b81d2478193574eccfd7854048eda33452d4598d"
+    },
+    "fallback": {
+      "analysisMode": "full",
+      "totalFiles": 120,
+      "reusedFiles": 0,
+      "reparsedFiles": 120,
+      "reanalyzedFiles": 120,
+      "invalidatedFiles": 0,
+      "fallbackReasons": [
+        "Configuration, resolution probe, or other non-source input changed"
+      ],
+      "analysisGeneration": "1c81658ba1888431933becebab2783de7a24375ce2483d8f256b615593920261"
+    }
+  },
+  "equivalentToIndependentFull": true,
+  "fallbackEquivalentToIndependentFull": true,
+  "memoryBytes": {
+    "rss": 137101312,
+    "heapTotal": 83132416,
+    "heapUsed": 52020952,
+    "external": 2311076,
+    "arrayBuffers": 53123
+  }
+}

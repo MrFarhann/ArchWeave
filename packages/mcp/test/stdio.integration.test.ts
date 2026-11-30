@@ -13,6 +13,53 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { describe, expect, it } from 'vitest';
 
 describe('MCP stdio integration', () => {
+  it('serves current symbols after a source-only session refresh', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-mcp-edit-'));
+    writeFileSync(path.join(root, 'entry.ts'), "import './leaf';\n");
+    const leaf = path.join(root, 'leaf.ts');
+    writeFileSync(leaf, 'export const previousName = 1;\n');
+    const client = new Client({ name: 'archweave-test', version: '1.0.0' });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [path.resolve('packages/mcp/dist/stdio.js'), root],
+      stderr: 'pipe',
+    });
+    try {
+      await client.connect(transport);
+      expect(
+        (
+          await client.callTool({
+            name: 'search_symbols',
+            arguments: { query: 'previousName' },
+          })
+        ).structuredContent,
+      ).toMatchObject({ symbols: { total: 1 } });
+      writeFileSync(leaf, 'export const currentName = 2;\n');
+      expect(
+        (
+          await client.callTool({
+            name: 'search_symbols',
+            arguments: { query: 'currentName' },
+          })
+        ).structuredContent,
+      ).toMatchObject({
+        analysis: { freshness: 'freshly-analyzed' },
+        symbols: { total: 1 },
+      });
+      expect(
+        (
+          await client.callTool({
+            name: 'search_symbols',
+            arguments: { query: 'previousName' },
+          })
+        ).structuredContent,
+      ).toMatchObject({ symbols: { total: 0 } });
+    } finally {
+      await client.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30000);
+
   it('automatically refreshes findings and never accepts staged contents it did not analyze', async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-mcp-fresh-'));
     const source = path.join(root, 'index.ts');

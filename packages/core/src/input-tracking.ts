@@ -26,6 +26,12 @@ export interface AnalysisInputManifest {
   /** Digest of the separately verified discovery traversal, not an inventory. */
   readonly discoveryFingerprint: string;
   readonly inputs: readonly AnalysisInput[];
+  /** Source inventory selected by discovery for this generation. */
+  readonly discoveredFiles: readonly string[];
+  readonly capabilities: {
+    readonly syntaxReuseOnly: true;
+    readonly semanticReuse: false;
+  };
   readonly complete: false;
   readonly limitations: readonly string[];
 }
@@ -216,13 +222,26 @@ export class InputTracker {
       analysisGeneration,
       discoveryFingerprint,
       inputs,
+      discoveredFiles: [],
+      capabilities: { syntaxReuseOnly: true, semanticReuse: false },
       complete: false,
       limitations: [
-        'Discovery is represented by a fingerprint, not an input inventory',
+        'Discovery and workspace inputs are bounded to the verified traversal',
         'Workspace, adapter and custom rule dependencies are not fully inventoried',
         'TypeScript semantic dependencies and ownership are incomplete',
       ],
     };
+  }
+
+  /** Re-observe the same bounded paths for invalidation planning. */
+  resample(): InputTracker {
+    const next = new InputTracker(this.root);
+    for (const [file, entry] of this.#entries) {
+      if (entry.global) next.observe(file, entry.content);
+      for (const owner of entry.owners)
+        next.withOwner(owner, () => next.observe(file, entry.content));
+    }
+    return next;
   }
 
   verify(): boolean {

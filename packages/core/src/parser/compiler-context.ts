@@ -2,6 +2,7 @@ import { lstatSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import type { InputTracker } from '../input-tracking.js';
+import type { CompilerSourceCache } from './source-cache.js';
 import type {
   AnalysisDiagnostic,
   SemanticModuleResolver,
@@ -19,6 +20,7 @@ export function createCompilerContext(
   knownFiles: readonly string[],
   resolveSemanticModule?: SemanticModuleResolver,
   tracker?: InputTracker,
+  sourceCache?: CompilerSourceCache,
 ) {
   const knownSet = new Set(knownFiles);
   const allowedCache = new Map<string, string | null>();
@@ -204,6 +206,7 @@ export function createCompilerContext(
   function createProgram(
     files: string[],
     options: ts.CompilerOptions,
+    group: string,
   ): ts.Program {
     const programOptions: ts.CompilerOptions = {
       ...options,
@@ -214,10 +217,23 @@ export function createCompilerContext(
     };
     const compilerHost: ts.CompilerHost = {
       ...host,
-      getSourceFile(fileName, languageVersion) {
+      getSourceFile(
+        fileName,
+        languageVersion,
+        _onError,
+        shouldCreateNewSourceFile,
+      ) {
         const text = readFile(fileName);
-        return text === undefined
-          ? undefined
+        if (text === undefined) return undefined;
+        const relative = slash(path.relative(root, path.resolve(fileName)));
+        return sourceCache && knownSet.has(relative)
+          ? sourceCache.sourceFile(
+              group,
+              fileName,
+              text,
+              languageVersion,
+              shouldCreateNewSourceFile === true,
+            )
           : ts.createSourceFile(fileName, text, languageVersion, true);
       },
       getDefaultLibFileName: () => '',
