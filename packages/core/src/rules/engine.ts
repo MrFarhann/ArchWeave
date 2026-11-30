@@ -20,6 +20,7 @@ import {
   type ProjectConfig,
 } from '../config/index.js';
 import type { GraphSnapshot } from '../graph/index.js';
+import type { TimingCollector } from '../performance.js';
 import type { Workspace } from '../workspace/index.js';
 import {
   computeViolationFingerprint,
@@ -204,6 +205,7 @@ export interface EvaluateArchitectureInput {
   workspace: Workspace;
   config?: ProjectConfig;
   registry?: RuleRegistry;
+  timings?: TimingCollector;
 }
 
 export interface EffectivePolicy {
@@ -256,12 +258,16 @@ export function prepareEffectivePolicy(
     packageRules.set(pkg.path, pkgRuleSettings);
   }
 
-  const classification = classifyWorkspaceArchitecture(
-    analysis,
-    workspaceModel,
-    packageModels,
-    workspace,
-  );
+  const classify = () =>
+    classifyWorkspaceArchitecture(
+      analysis,
+      workspaceModel,
+      packageModels,
+      workspace,
+    );
+  const classification = input.timings
+    ? input.timings.measure('architectureClassification', classify)
+    : classify();
 
   // Resolve effective rule settings per file (workspace -> package -> overrides)
   const effectiveByFile = new Map<string, Map<string, EffectiveRuleSetting>>();
@@ -328,6 +334,7 @@ export function evaluateArchitecture(
       workspace,
       config,
       registry,
+      ...(input.timings ? { timings: input.timings } : {}),
     });
   const allTargetFiles = new Set(effectiveByFile.keys());
 
@@ -369,15 +376,19 @@ export function evaluateArchitecture(
   for (const group of groups.values()) {
     const rule = registry.get(group.ruleId);
     if (!rule) continue;
-    const drafts = rule.evaluate({
-      analysis,
-      graph,
-      workspace,
-      model: workspaceModel,
-      classification,
-      options: group.options,
-      activeFiles: group.activeFiles,
-    });
+    const evaluate = () =>
+      rule.evaluate({
+        analysis,
+        graph,
+        workspace,
+        model: workspaceModel,
+        classification,
+        options: group.options,
+        activeFiles: group.activeFiles,
+      });
+    const drafts = input.timings
+      ? input.timings.measure('ruleEvaluation', evaluate)
+      : evaluate();
     for (const draft of drafts) {
       // A rule evaluated for one option group must not attribute a finding to a
       // source or manifest governed by another option group.

@@ -1,0 +1,20 @@
+# Incremental analysis benchmark
+
+Build the current checkout, then run:
+
+```sh
+pnpm build
+node --expose-gc benchmarks/incremental/run.mjs --sizes=120,1000 --runs=3 > measurement.json
+```
+
+`--sizes` accepts source counts from 16 to 10,000 and `--runs` accepts 1 to 100. The default is 120 sources and three runs. Larger examples, including 5,000 and 10,000 sources, can require substantial time and memory; run them separately when practical. A failed verification, unexpected execution mode, or difference from the separate full report exits nonzero. Build first because the script imports the built core package.
+
+The generated temporary workspace has eight packages, dependency chains, a shared dependency reached through a TypeScript path alias, and a declaration file under `node_modules`. Fixture creation is excluded from timing. The generated TypeScript is analyzed as data, not executed. Each cycle performs an unchanged verified full-snapshot query and overview projection, a forced full session refresh on the same current tree, an existing source edit and incremental session refresh, an independent standalone full analysis of that edited tree, and a configuration change that forces a session fallback. Both changed reports are compared with independent full analysis. The forced full and incremental session operations include verification and consumer cloning; standalone full analysis does not, and is shown separately. The operation ordering, filesystem cache, JIT, garbage collection, and other workloads affect results, so these are synthetic local observations, not a general speedup claim.
+
+The output includes per-run execution counts, actual wall-clock stage measurements, median and nearest-rank p95 (with three runs p95 is the maximum), and process memory after the initial generation and each cycle. Stages can nest and overlap; do not add them. Memory is process-wide, not retained session size. `--expose-gc` requests collection before each sample, but a short series cannot prove bounded growth. The representative MCP serialization measurement times `JSON.stringify` of an overview-shaped object only; it excludes redaction, transport, and MCP server processing. It is not an end-to-end MCP latency measurement.
+
+[The previous single-run benchmark](measurement-win32.json) used a different four-branch fixture and reported 479.31 ms initial, 183.47 ms unchanged, 655.04 ms incremental, 130.21 ms standalone, and 633.81 ms fallback. [The expanded pre-change baseline](measurement-phase43-baseline-win32.json) has three samples on the new fixture and records the process state and hardware. It was collected under concurrent development load; its wide variability limits comparisons. Its standalone timings exclude session verification and cloning. The file predates stage instrumentation and does not contain per-stage timings.
+
+[Intermediate Phase 4.3 measurements](measurement-phase43-win32.json) cover 120 and 1,000 sources with three cycles each. The 1,000-source median was 10,870.71 ms for forced full session refresh and 9,089.52 ms for incremental refresh; the unchanged full-snapshot query was 2,290.79 ms and standalone full analysis was 1,759.29 ms. Standalone omits verification and cloning. In the first 1,000-source incremental sample, discovery fingerprints took 1,708 ms, input resampling 1,658 ms, tracked verification 2,595 ms and program construction 2,811 ms. Stages can overlap. This intermediate run predates the overview projection measurement and the final instrumentation changes.
+
+[Final 120-source measurements](measurement-phase43-final-win32.json) include the overview projection: median verified full snapshot 296.89 ms and overview 268.10 ms; forced full session refresh 1,226.73 ms, incremental refresh 1,301.40 ms, standalone 250.82 ms and fallback 1,294.90 ms. Incremental was slower than forced full in this small, variable run. In the first unchanged sample, cloning the full report took 2.20 ms, while the overview did not clone it; verification dominated both operations. The median representative overview-shaped JSON serialization was 0.019 ms and excludes MCP redaction and transport.

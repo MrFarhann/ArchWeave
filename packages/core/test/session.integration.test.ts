@@ -9,11 +9,12 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AnalysisSession } from '../src/session/index.js';
 import { FrameworkAdapterRegistry } from '../src/frameworks/index.js';
 import { readBaseline } from '../src/baseline/index.js';
 import { readProjectConfig } from '../src/config/index.js';
+import { TimingCollector } from '../src/performance.js';
 
 describe('workspace analysis session', () => {
   it('coalesces refreshes, verifies unchanged inputs, and refreshes additions', async () => {
@@ -59,6 +60,46 @@ describe('workspace analysis session', () => {
       expect(later.freshness).toBe('fresh');
       expect(later.report.analysis.files).toEqual(['first.ts']);
       expect(later.report.check.summary.passed).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('projects a verified overview without cloning or exposing the cached report', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-overview-'));
+    try {
+      writeFileSync(path.join(root, 'first.ts'), 'export const first = 1;');
+      const timings = new TimingCollector();
+      const measure = vi.spyOn(timings, 'measure');
+      const session = new AnalysisSession(root, { timings });
+      const [initial, overview] = await Promise.all([
+        session.refresh(),
+        session.getOverview(),
+      ]);
+      expect(overview.freshness).toBe('freshly-analyzed');
+      expect(overview.files).toBe(initial.report.analysis.files.length);
+      expect(overview.violations).toEqual(initial.report.check.summary);
+      overview.violations.total = 12345;
+      (overview.execution.fallbackReasons as string[]).push('mutated');
+
+      measure.mockClear();
+      const unchanged = await session.getOverview();
+      expect(unchanged.freshness).toBe('fresh');
+      expect(unchanged.execution.analysisMode).toBe('reused');
+      expect(unchanged.violations.total).toBe(
+        initial.report.check.summary.total,
+      );
+      expect(unchanged.execution.fallbackReasons).toEqual([]);
+      expect(
+        measure.mock.calls.some(([stage]) => stage === 'reportCloning'),
+      ).toBe(false);
+
+      writeFileSync(path.join(root, 'second.ts'), 'export const second = 2;');
+      const changed = await session.getOverview();
+      expect(changed.freshness).toBe('freshly-analyzed');
+      expect(changed.files).toBe(2);
+      expect(changed.files).toBe(
+        (await session.getSnapshot()).report.analysis.files.length,
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -136,6 +177,58 @@ describe('workspace analysis session', () => {
       const retried = await session.getSnapshot();
       expect(retried.freshness).toBe('freshly-analyzed');
       expect(retried.report.analysis.files).toContain('added.ts');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+  it('reuses a changed-query discovery sample while still checking after analysis', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-session-'));
+    try {
+      const file = path.join(root, 'first.ts');
+      writeFileSync(file, 'export const first = 1;');
+      let changeDuringAnalysis = false;
+      const adapters = new FrameworkAdapterRegistry([
+        {
+          id: 'test-race',
+          detect() {
+            if (changeDuringAnalysis) {
+              changeDuringAnalysis = false;
+              writeFileSync(file, 'export const first = 4;');
+            }
+            return undefined;
+          },
+          discoverFiles: () => [],
+        },
+      ]);
+      const timings = new TimingCollector();
+      const measure = vi.spyOn(timings, 'measure');
+      const session = new AnalysisSession(
+        root,
+        { adapterRegistry: adapters, timings },
+        { registriesAreStable: true },
+      );
+      await session.getSnapshot();
+      measure.mockClear();
+
+      writeFileSync(file, 'export const first = 2;');
+      const changed = await session.getSnapshot();
+      expect(changed.freshness).toBe('freshly-analyzed');
+      expect(
+        measure.mock.calls.filter(
+          ([stage]) => stage === 'discoveryFingerprint',
+        ),
+      ).toHaveLength(2);
+
+      measure.mockClear();
+      writeFileSync(file, 'export const first = 3;');
+      changeDuringAnalysis = true;
+      expect((await session.getSnapshot()).freshness).toBe('not-verified');
+      expect(
+        measure.mock.calls.filter(
+          ([stage]) => stage === 'discoveryFingerprint',
+        ),
+      ).toHaveLength(2);
+      expect((await session.getSnapshot()).freshness).toBe('freshly-analyzed');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

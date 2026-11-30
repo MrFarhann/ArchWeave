@@ -18,6 +18,7 @@ import {
 import { isSensitiveComponent } from '../discovery/source-files.js';
 import { InputTracker, type AnalysisInputManifest } from '../input-tracking.js';
 import { planInvalidation } from '../indexing/index.js';
+import type { TimingCollector } from '../performance.js';
 import {
   CompilerSourceCache,
   isSafeModuleText,
@@ -38,6 +39,21 @@ export interface AnalysisSessionSnapshot {
   readonly execution: AnalysisExecution;
 }
 
+/** Bounded summary that contains no references to cached report objects. */
+export interface AnalysisSessionOverview {
+  readonly freshness: AnalysisSessionSnapshot['freshness'];
+  readonly analyzedAt: string;
+  readonly complete: boolean;
+  readonly execution: AnalysisExecution;
+  readonly root: string;
+  readonly files: number;
+  readonly symbols: number;
+  readonly dependencies: number;
+  readonly packages: number;
+  readonly violations: WorkspaceCheckReport['check']['summary'];
+  readonly diagnostics: number;
+}
+
 /** Counts refer to discovered source files, not compiler-host invocations. */
 export interface AnalysisExecution {
   readonly analysisMode: 'full' | 'incremental' | 'reused';
@@ -45,6 +61,8 @@ export interface AnalysisExecution {
   readonly reusedFiles: number;
   readonly reparsedFiles: number;
   readonly reanalyzedFiles: number;
+  /** Eligible previous programs supplied to TypeScript, not internal reuse counts. */
+  readonly programReuseAttempts: number;
   readonly invalidatedFiles: number;
   readonly fallbackReasons: readonly string[];
   readonly analysisGeneration: string | null;
@@ -60,8 +78,11 @@ export interface AnalysisSessionOptions {
 // matches. Cloning per caller also isolates simultaneous refresh consumers.
 function copySnapshot(
   snapshot: AnalysisSessionSnapshot,
+  timings?: TimingCollector,
 ): AnalysisSessionSnapshot {
-  const copy = structuredClone(snapshot);
+  const copy = timings
+    ? timings.measure('reportCloning', () => structuredClone(snapshot))
+    : structuredClone(snapshot);
   if (copy.inputManifest) {
     for (const input of copy.inputManifest.inputs) {
       Object.freeze(input.owners);
@@ -296,22 +317,43 @@ export class AnalysisSession {
 
   /** Refresh changed inputs; concurrent callers share one generation. */
   refresh(): Promise<AnalysisSessionSnapshot> {
-    if (this.#inFlight) return this.#inFlight.then(copySnapshot);
-    const before = fingerprint(this.root, this.#fingerprint);
+    return this.refreshWithFingerprint().then((snapshot) =>
+      copySnapshot(snapshot, this.#options.timings),
+    );
+  }
+
+  private refreshWithFingerprint(
+    sampled?: DiscoveryFingerprint,
+  ): Promise<AnalysisSessionSnapshot> {
+    const timings = this.#options.timings;
+    if (this.#inFlight) return this.#inFlight;
+    const sample = () => fingerprint(this.root, this.#fingerprint);
+    const before =
+      sampled ??
+      (timings ? timings.measure('discoveryFingerprint', sample) : sample());
     const tracker = new InputTracker(this.root);
-    for (const [file, digest] of before?.entries ?? [])
-      if (digest !== 'directory')
-        tracker.observe(path.join(this.root, file), true);
+    // The bracketed discovery fingerprints cover all discovery candidates.
+    // The tracker separately records compiler/config reads and probes; eagerly
+    // reading every discovery file here duplicated that work without adding a
+    // verification boundary. Discovery entries still participate in planning.
     const previous = this.#snapshot;
     const previousFingerprint = this.#fingerprint;
-    const observed = this.#tracker?.resample();
+    const resample = () => this.#tracker?.resample();
+    const observed = timings
+      ? timings.measure('inputResampling', resample)
+      : resample();
+    const verify = (input: InputTracker) =>
+      timings
+        ? timings.measure('trackedInputVerification', () => input.verify())
+        : input.verify();
     let plan: ReturnType<typeof planInvalidation> | undefined;
     const fallbackReasons: string[] = [];
     if (
       previous &&
       previousFingerprint &&
       before &&
-      observed?.verify() &&
+      observed &&
+      verify(observed) &&
       previous.inputManifest
     ) {
       const currentManifest = observed.manifest('', before.digest);
@@ -386,13 +428,17 @@ export class AnalysisSession {
           tracker,
           sourceCache,
         );
-        const after = fingerprint(this.root);
+        const after = timings
+          ? timings.measure('discoveryFingerprint', () =>
+              fingerprint(this.root),
+            )
+          : fingerprint(this.root);
         const verified =
           this.#registriesAreStable &&
           before !== undefined &&
           after !== undefined &&
           before.digest === after.digest &&
-          tracker.verify();
+          verify(tracker);
         const inventory =
           verified && after
             ? {
@@ -404,7 +450,13 @@ export class AnalysisSession {
           ? {
               ...inventory,
               analysisGeneration: createHash('sha256')
-                .update(JSON.stringify({ report, inventory }))
+                .update(
+                  timings
+                    ? timings.measure('reportSerialization', () =>
+                        JSON.stringify({ report, inventory }),
+                      )
+                    : JSON.stringify({ report, inventory }),
+                )
                 .digest('hex'),
             }
           : undefined;
@@ -415,6 +467,7 @@ export class AnalysisSession {
           reusedFiles: sourceCache.reusedFiles,
           reparsedFiles: sourceCache.reparsedFiles,
           reanalyzedFiles: sourceCache.reanalyzedFiles,
+          programReuseAttempts: sourceCache.programReuseAttempts,
           invalidatedFiles: plan
             ? plan.invalidated.filter(
                 (file) =>
@@ -453,20 +506,60 @@ export class AnalysisSession {
       if (this.#inFlight === work) this.#inFlight = undefined;
     };
     void work.then(clearInFlight, clearInFlight);
-    return work.then(copySnapshot);
+    return work;
   }
 
   /** Verify cached inputs; a changed or unverifiable cache triggers a full scan. */
   async getSnapshot(): Promise<AnalysisSessionSnapshot> {
-    if (this.#inFlight) return this.#inFlight.then(copySnapshot);
+    return copySnapshot(
+      await this.getInternalSnapshot(),
+      this.#options.timings,
+    );
+  }
+
+  /** Verify freshness and return only overview values, without exposing cached data. */
+  async getOverview(): Promise<AnalysisSessionOverview> {
+    const snapshot = await this.getInternalSnapshot();
+    const { analysis, check } = snapshot.report;
+    return {
+      freshness: snapshot.freshness,
+      analyzedAt: snapshot.analyzedAt,
+      complete: snapshot.complete,
+      execution: {
+        ...snapshot.execution,
+        fallbackReasons: [...snapshot.execution.fallbackReasons],
+      },
+      root: analysis.root,
+      files: analysis.files.length,
+      symbols: analysis.symbols.length,
+      dependencies: analysis.edges.length,
+      packages: analysis.workspace.packages.length,
+      violations: {
+        ...check.summary,
+        passed: snapshot.complete && check.summary.passed,
+      },
+      diagnostics: analysis.diagnostics.length,
+    };
+  }
+
+  private async getInternalSnapshot(): Promise<AnalysisSessionSnapshot> {
+    const timings = this.#options.timings;
+    if (this.#inFlight) return this.#inFlight;
     if (this.#snapshot && this.#fingerprint) {
-      const current = fingerprint(this.root);
+      const tracker = this.#tracker;
+      const sample = () => fingerprint(this.root, this.#fingerprint);
+      const current = timings
+        ? timings.measure('discoveryFingerprint', sample)
+        : sample();
       if (
         current !== undefined &&
         current.digest === this.#fingerprint.digest &&
-        this.#tracker?.verify()
+        tracker &&
+        (timings
+          ? timings.measure('trackedInputVerification', () => tracker.verify())
+          : tracker.verify())
       ) {
-        return copySnapshot({
+        return {
           ...this.#snapshot,
           freshness: 'fresh',
           execution: {
@@ -475,12 +568,16 @@ export class AnalysisSession {
             reusedFiles: 0,
             reparsedFiles: 0,
             reanalyzedFiles: 0,
+            programReuseAttempts: 0,
             invalidatedFiles: 0,
             fallbackReasons: [],
           },
-        });
+        };
       }
+      // This is already the pre-analysis discovery sample. The post-analysis
+      // sample and tracked-input verification remain mandatory in refresh.
+      if (current) return this.refreshWithFingerprint(current);
     }
-    return this.refresh();
+    return this.refreshWithFingerprint();
   }
 }

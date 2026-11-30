@@ -9,6 +9,7 @@ import type {
 } from '../analysis-types.js';
 import { slash } from '../discovery/source-files.js';
 import { declarationSymbol } from '../symbols/declarations.js';
+import type { TimingCollector } from '../performance.js';
 
 export function sourceLocation(
   source: ts.SourceFile,
@@ -31,6 +32,7 @@ export function parseSource(input: {
   symbols: AnalysisSymbol[];
   exports: AnalysisExport[];
   diagnostics: AnalysisDiagnostic[];
+  timings?: TimingCollector;
 }): void {
   const {
     root,
@@ -50,12 +52,12 @@ export function parseSource(input: {
     kind: AnalysisEdge['kind'],
   ): void {
     const value = specifier.text;
-    const resolved = ts.resolveModuleName(
-      value,
-      source.fileName,
-      options,
-      host,
-    ).resolvedModule;
+    const resolve = () =>
+      ts.resolveModuleName(value, source.fileName, options, host)
+        .resolvedModule;
+    const resolved = input.timings
+      ? input.timings.measure('moduleResolution', resolve)
+      : resolve();
     let target: string | null = null;
     let resolution: AnalysisEdge['resolution'] = 'unresolved';
     if (resolved) {
@@ -153,7 +155,11 @@ export function parseSource(input: {
     ) {
       addEdge(node.argument.literal, 'type-import');
     }
-    const symbol = declarationSymbol(root, node, known);
+    const symbol = input.timings
+      ? input.timings.measure('symbolExtraction', () =>
+          declarationSymbol(root, node, known),
+        )
+      : declarationSymbol(root, node, known);
     if (symbol) symbols.push(symbol);
     if (ts.isExportDeclaration(node)) {
       const specifier =

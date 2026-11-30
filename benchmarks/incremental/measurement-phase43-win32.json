@@ -1,0 +1,953 @@
+{
+  "methodology": {
+    "description": "Synthetic workspace; each sample performs verified unchanged query, forced full session refresh, leaf edit incremental refresh, independent standalone analysis, and configuration-change fallback. Forced full and incremental include verification and consumer cloning; standalone does not. Every changed report is compared to independent analysis.",
+    "sizes": [120, 1000],
+    "runs": 3,
+    "percentile": "nearest rank",
+    "memory": "process.memoryUsage after initial generation and each completed cycle; explicit GC requested; process-wide, not per-session retained size",
+    "fixture": "Eight workspace packages with dependency chains, a shared path alias, and an external declaration input.",
+    "stages": "Actual wall-clock timings from TimingCollector; stages may overlap and must not be summed. The representative MCP serialization is JSON.stringify of a small overview-shaped object only, excluding redaction and transport."
+  },
+  "environment": {
+    "node": "v22.18.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13400F"
+  },
+  "results": [
+    {
+      "sourceFiles": 120,
+      "initialSessionMs": 591.6769,
+      "initialStagesMs": {
+        "discoveryFingerprint": 124.21630000000005,
+        "inputResampling": 0.010099999999965803,
+        "sourceDiscovery": 6.204200000000014,
+        "fileReading": 65.17079999999953,
+        "sourceParsing": 20.244499999999107,
+        "moduleResolution": 43.43350000000112,
+        "programConstruction": 270.3701,
+        "typeCheckerInitialization": 11.580799999999954,
+        "symbolAndDependencyExtraction": 9.84530000000018,
+        "semanticReferenceExtraction": 14.070499999999583,
+        "graphConstruction": 4.083300000000008,
+        "ruleEvaluationAndClassification": 3.0312000000000126,
+        "trackedInputVerification": 97.55029999999988,
+        "reportSerialization": 0.9824000000000979,
+        "reportCloning": 2.1815999999998894
+      },
+      "timingsMs": {
+        "unchanged": {
+          "median": 255.36419999999998,
+          "p95": 298.3997000000004,
+          "samples": [148.07470000000012, 298.3997000000004, 255.36419999999998]
+        },
+        "forcedFull": {
+          "median": 1321.1422000000002,
+          "p95": 1610.808000000001,
+          "samples": [655.0533, 1321.1422000000002, 1610.808000000001]
+        },
+        "incremental": {
+          "median": 1254.8330999999998,
+          "p95": 1281.7678000000014,
+          "samples": [608.4721999999999, 1254.8330999999998, 1281.7678000000014]
+        },
+        "standalone": {
+          "median": 229.8101000000006,
+          "p95": 234.03250000000025,
+          "samples": [152.85300000000007, 234.03250000000025, 229.8101000000006]
+        },
+        "fallback": {
+          "median": 1200.4514,
+          "p95": 1283.9211000000014,
+          "samples": [1021.0138999999999, 1200.4514, 1283.9211000000014]
+        },
+        "representativeMcpSerialization": {
+          "median": 0.020700000000942964,
+          "p95": 0.07960000000002765,
+          "samples": [
+            0.07960000000002765, 0.020700000000942964, 0.02049999999871943
+          ]
+        }
+      },
+      "runs": [
+        {
+          "timingsMs": {
+            "unchanged": 148.07470000000012,
+            "forcedFull": 655.0533,
+            "incremental": 608.4721999999999,
+            "standalone": 152.85300000000007,
+            "fallback": 1021.0138999999999,
+            "representativeMcpSerialization": 0.07960000000002765
+          },
+          "stagesMs": {
+            "unchanged": {
+              "discoveryFingerprint": 57.47530000000006,
+              "trackedInputVerification": 88.12349999999992,
+              "reportCloning": 2.3049000000000888
+            },
+            "forcedFull": {
+              "discoveryFingerprint": 118.49399999999991,
+              "inputResampling": 100.35749999999985,
+              "trackedInputVerification": 168.67730000000006,
+              "sourceDiscovery": 5.220400000000154,
+              "fileReading": 51.74949999999967,
+              "sourceParsing": 11.014400000000933,
+              "moduleResolution": 34.93530000000192,
+              "programConstruction": 208.0553,
+              "typeCheckerInitialization": 2.8278000000000247,
+              "symbolAndDependencyExtraction": 7.6632999999992535,
+              "semanticReferenceExtraction": 6.912500000000591,
+              "graphConstruction": 3.1059000000000196,
+              "ruleEvaluationAndClassification": 1.0058000000001357,
+              "reportSerialization": 1.1433000000001812,
+              "reportCloning": 2.2373000000000047
+            },
+            "incremental": {
+              "discoveryFingerprint": 114.64739999999983,
+              "inputResampling": 91.36760000000027,
+              "trackedInputVerification": 176.66530000000012,
+              "sourceDiscovery": 5.036599999999908,
+              "fileReading": 53.77689999999711,
+              "sourceParsing": 0.3546000000001186,
+              "moduleResolution": 9.928100000000086,
+              "programConstruction": 174.8435999999997,
+              "typeCheckerInitialization": 0.4391000000000531,
+              "symbolAndDependencyExtraction": 4.499600000001465,
+              "semanticReferenceExtraction": 5.634900000003654,
+              "graphConstruction": 3.0605000000000473,
+              "ruleEvaluationAndClassification": 1.7561000000000604,
+              "reportSerialization": 1.2031000000001768,
+              "reportCloning": 2.0520000000001346
+            },
+            "standalone": {
+              "sourceDiscovery": 5.4021999999999935,
+              "fileReading": 66.07640000000129,
+              "sourceParsing": 10.013499999998203,
+              "moduleResolution": 20.328400000001693,
+              "programConstruction": 116.66579999999976,
+              "typeCheckerInitialization": 1.8798000000001593,
+              "symbolAndDependencyExtraction": 3.827600000001894,
+              "semanticReferenceExtraction": 4.391799999998966,
+              "graphConstruction": 2.893000000000029,
+              "ruleEvaluationAndClassification": 0.9216999999998734
+            },
+            "fallback": {
+              "discoveryFingerprint": 149.51249999999982,
+              "inputResampling": 90.81240000000025,
+              "trackedInputVerification": 244.29479999999967,
+              "sourceDiscovery": 8.48889999999983,
+              "fileReading": 105.15370000000075,
+              "sourceParsing": 21.697199999995064,
+              "moduleResolution": 75.76779999999962,
+              "programConstruction": 451.4309000000003,
+              "typeCheckerInitialization": 3.1024999999999636,
+              "symbolAndDependencyExtraction": 13.111500000005435,
+              "semanticReferenceExtraction": 14.61460000000352,
+              "graphConstruction": 5.053199999999833,
+              "ruleEvaluationAndClassification": 1.1137999999996282,
+              "reportSerialization": 1.514299999999821,
+              "reportCloning": 3.4369000000001506
+            }
+          },
+          "execution": {
+            "unchanged": {
+              "analysisMode": "reused",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 0,
+              "reanalyzedFiles": 0,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": []
+            },
+            "forcedFull": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": ["No supported source modification identified"]
+            },
+            "incremental": {
+              "analysisMode": "incremental",
+              "totalFiles": 120,
+              "reusedFiles": 119,
+              "reparsedFiles": 1,
+              "reanalyzedFiles": 120,
+              "programReuseAttempts": 1,
+              "invalidatedFiles": 1,
+              "fallbackReasons": []
+            },
+            "fallback": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": [
+                "Configuration, resolution probe, or other non-source input changed"
+              ]
+            }
+          },
+          "equivalentToIndependentFull": true,
+          "fallbackEquivalentToIndependentFull": true
+        },
+        {
+          "timingsMs": {
+            "unchanged": 298.3997000000004,
+            "forcedFull": 1321.1422000000002,
+            "incremental": 1254.8330999999998,
+            "standalone": 234.03250000000025,
+            "fallback": 1200.4514,
+            "representativeMcpSerialization": 0.020700000000942964
+          },
+          "stagesMs": {
+            "unchanged": {
+              "discoveryFingerprint": 94.57619999999997,
+              "trackedInputVerification": 201.65719999999965,
+              "reportCloning": 2.1018000000003667
+            },
+            "forcedFull": {
+              "discoveryFingerprint": 222.3096000000005,
+              "inputResampling": 161.99039999999968,
+              "trackedInputVerification": 373.91190000000097,
+              "sourceDiscovery": 13.603700000000572,
+              "fileReading": 84.761599999998,
+              "sourceParsing": 20.093400000003385,
+              "moduleResolution": 71.31940000001305,
+              "programConstruction": 447.08190000000013,
+              "typeCheckerInitialization": 7.264400000000023,
+              "symbolAndDependencyExtraction": 9.820699999996577,
+              "semanticReferenceExtraction": 10.720399999999245,
+              "graphConstruction": 12.23239999999987,
+              "ruleEvaluationAndClassification": 1.4984999999996944,
+              "reportSerialization": 1.8296000000000276,
+              "reportCloning": 3.850399999999354
+            },
+            "incremental": {
+              "discoveryFingerprint": 179.00710000000072,
+              "inputResampling": 209.03440000000046,
+              "trackedInputVerification": 383.1817999999994,
+              "sourceDiscovery": 15.63549999999941,
+              "fileReading": 89.91250000000673,
+              "sourceParsing": 0.5321999999996478,
+              "moduleResolution": 25.982099999996535,
+              "programConstruction": 364.1354000000001,
+              "typeCheckerInitialization": 0.7523999999993976,
+              "symbolAndDependencyExtraction": 16.394299999991745,
+              "semanticReferenceExtraction": 15.542899999997644,
+              "graphConstruction": 6.217799999999443,
+              "ruleEvaluationAndClassification": 1.2245999999995547,
+              "reportSerialization": 1.5735999999997148,
+              "reportCloning": 3.8090000000001965
+            },
+            "standalone": {
+              "sourceDiscovery": 13.08770000000004,
+              "fileReading": 72.19980000000396,
+              "sourceParsing": 15.494100000007165,
+              "moduleResolution": 38.788600000007136,
+              "programConstruction": 158.78679999999986,
+              "typeCheckerInitialization": 7.568000000000211,
+              "symbolAndDependencyExtraction": 7.03690000000006,
+              "semanticReferenceExtraction": 8.645899999998619,
+              "graphConstruction": 6.279199999999946,
+              "ruleEvaluationAndClassification": 1.4328999999997905
+            },
+            "fallback": {
+              "discoveryFingerprint": 168.17659999999978,
+              "inputResampling": 181.16459999999915,
+              "trackedInputVerification": 345.7439000000004,
+              "sourceDiscovery": 14.981899999999769,
+              "fileReading": 80.59830000000329,
+              "sourceParsing": 24.250499999999192,
+              "moduleResolution": 82.76130000000376,
+              "programConstruction": 400.48109999999997,
+              "typeCheckerInitialization": 6.068299999999908,
+              "symbolAndDependencyExtraction": 7.859299999996438,
+              "semanticReferenceExtraction": 8.159299999998439,
+              "graphConstruction": 5.245699999999488,
+              "ruleEvaluationAndClassification": 1.0914000000002488,
+              "reportSerialization": 1.2826999999997497,
+              "reportCloning": 3.401799999999639
+            }
+          },
+          "execution": {
+            "unchanged": {
+              "analysisMode": "reused",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 0,
+              "reanalyzedFiles": 0,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": []
+            },
+            "forcedFull": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": ["No supported source modification identified"]
+            },
+            "incremental": {
+              "analysisMode": "incremental",
+              "totalFiles": 120,
+              "reusedFiles": 119,
+              "reparsedFiles": 1,
+              "reanalyzedFiles": 120,
+              "programReuseAttempts": 1,
+              "invalidatedFiles": 1,
+              "fallbackReasons": []
+            },
+            "fallback": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": [
+                "Configuration, resolution probe, or other non-source input changed"
+              ]
+            }
+          },
+          "equivalentToIndependentFull": true,
+          "fallbackEquivalentToIndependentFull": true
+        },
+        {
+          "timingsMs": {
+            "unchanged": 255.36419999999998,
+            "forcedFull": 1610.808000000001,
+            "incremental": 1281.7678000000014,
+            "standalone": 229.8101000000006,
+            "fallback": 1283.9211000000014,
+            "representativeMcpSerialization": 0.02049999999871943
+          },
+          "stagesMs": {
+            "unchanged": {
+              "discoveryFingerprint": 88.70989999999983,
+              "trackedInputVerification": 163.07819999999992,
+              "reportCloning": 3.495600000000195
+            },
+            "forcedFull": {
+              "discoveryFingerprint": 182.97609999999986,
+              "inputResampling": 247.22569999999905,
+              "trackedInputVerification": 321.39490000000114,
+              "sourceDiscovery": 24.63749999999891,
+              "fileReading": 162.11460000000443,
+              "sourceParsing": 24.688600000001315,
+              "moduleResolution": 110.5520000000106,
+              "programConstruction": 688.9904999999999,
+              "typeCheckerInitialization": 3.0210000000006403,
+              "symbolAndDependencyExtraction": 17.913000000004104,
+              "semanticReferenceExtraction": 17.9543999999878,
+              "graphConstruction": 9.130499999999302,
+              "ruleEvaluationAndClassification": 2.0084999999999127,
+              "reportSerialization": 1.6646999999993568,
+              "reportCloning": 4.8716999999996915
+            },
+            "incremental": {
+              "discoveryFingerprint": 246.26869999999872,
+              "inputResampling": 159.57630000000063,
+              "trackedInputVerification": 384.09829999999965,
+              "sourceDiscovery": 14.272699999999531,
+              "fileReading": 82.19399999999769,
+              "sourceParsing": 0.34169999999903666,
+              "moduleResolution": 29.702800000004572,
+              "programConstruction": 354.26420000000144,
+              "typeCheckerInitialization": 0.4783000000006723,
+              "symbolAndDependencyExtraction": 11.063799999988987,
+              "semanticReferenceExtraction": 15.841800000011062,
+              "graphConstruction": 7.235800000000381,
+              "ruleEvaluationAndClassification": 1.1311000000005151,
+              "reportSerialization": 2.103499999999258,
+              "reportCloning": 3.544100000000981
+            },
+            "standalone": {
+              "sourceDiscovery": 12.297099999999773,
+              "fileReading": 73.23919999998725,
+              "sourceParsing": 16.265900000005786,
+              "moduleResolution": 39.98190000000977,
+              "programConstruction": 166.84869999999864,
+              "typeCheckerInitialization": 1.731499999999869,
+              "symbolAndDependencyExtraction": 5.857499999983702,
+              "semanticReferenceExtraction": 9.441599999998289,
+              "graphConstruction": 5.109700000000885,
+              "ruleEvaluationAndClassification": 1.5799000000006345
+            },
+            "fallback": {
+              "discoveryFingerprint": 199.08669999999984,
+              "inputResampling": 141.10629999999946,
+              "trackedInputVerification": 442.01900000000023,
+              "sourceDiscovery": 12.984399999999368,
+              "fileReading": 81.8213000000087,
+              "sourceParsing": 18.269800000010946,
+              "moduleResolution": 80.06139999998595,
+              "programConstruction": 405.53549999999996,
+              "typeCheckerInitialization": 2.201199999999517,
+              "symbolAndDependencyExtraction": 9.184599999989587,
+              "semanticReferenceExtraction": 9.635900000004767,
+              "graphConstruction": 8.960499999999229,
+              "ruleEvaluationAndClassification": 1.060299999999188,
+              "reportSerialization": 1.3198000000011234,
+              "reportCloning": 3.3859000000011292
+            }
+          },
+          "execution": {
+            "unchanged": {
+              "analysisMode": "reused",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 0,
+              "reanalyzedFiles": 0,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": []
+            },
+            "forcedFull": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": ["No supported source modification identified"]
+            },
+            "incremental": {
+              "analysisMode": "incremental",
+              "totalFiles": 120,
+              "reusedFiles": 119,
+              "reparsedFiles": 1,
+              "reanalyzedFiles": 120,
+              "programReuseAttempts": 1,
+              "invalidatedFiles": 1,
+              "fallbackReasons": []
+            },
+            "fallback": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": [
+                "Configuration, resolution probe, or other non-source input changed"
+              ]
+            }
+          },
+          "equivalentToIndependentFull": true,
+          "fallbackEquivalentToIndependentFull": true
+        }
+      ],
+      "memoryBytes": [
+        {
+          "rss": 109490176,
+          "heapTotal": 58441728,
+          "heapUsed": 39566296,
+          "external": 2292725,
+          "arrayBuffers": 26547
+        },
+        {
+          "rss": 138694656,
+          "heapTotal": 86228992,
+          "heapUsed": 44407072,
+          "external": 2315821,
+          "arrayBuffers": 26547
+        },
+        {
+          "rss": 143400960,
+          "heapTotal": 82534400,
+          "heapUsed": 45386784,
+          "external": 2285316,
+          "arrayBuffers": 26547
+        },
+        {
+          "rss": 145088512,
+          "heapTotal": 82272256,
+          "heapUsed": 45749288,
+          "external": 2287116,
+          "arrayBuffers": 26547
+        }
+      ]
+    },
+    {
+      "sourceFiles": 1000,
+      "initialSessionMs": 7238.759199999999,
+      "initialStagesMs": {
+        "discoveryFingerprint": 1484.7111999999997,
+        "inputResampling": 0.0009999999983847374,
+        "sourceDiscovery": 88.32450000000063,
+        "fileReading": 721.2271999999484,
+        "sourceParsing": 142.71869999998125,
+        "moduleResolution": 769.1477000000723,
+        "programConstruction": 3776.5525000000016,
+        "typeCheckerInitialization": 21.838299999999435,
+        "symbolAndDependencyExtraction": 62.84710000002815,
+        "semanticReferenceExtraction": 66.91350000000239,
+        "graphConstruction": 57.23199999999997,
+        "ruleEvaluationAndClassification": 8.224999999998545,
+        "trackedInputVerification": 1437.7736000000004,
+        "reportSerialization": 14.457800000000134,
+        "reportCloning": 31.892500000001746
+      },
+      "timingsMs": {
+        "unchanged": {
+          "median": 2290.7862000000023,
+          "p95": 2581.0558999999994,
+          "samples": [
+            2581.0558999999994, 2241.6195000000007, 2290.7862000000023
+          ]
+        },
+        "forcedFull": {
+          "median": 10870.714800000002,
+          "p95": 10997.839400000004,
+          "samples": [10997.839400000004, 10870.714800000002, 9686.062900000004]
+        },
+        "incremental": {
+          "median": 9089.523099999991,
+          "p95": 9292.7186,
+          "samples": [9292.7186, 8632.065600000002, 9089.523099999991]
+        },
+        "standalone": {
+          "median": 1759.291900000011,
+          "p95": 1864.2603000000017,
+          "samples": [1864.2603000000017, 1639.640699999989, 1759.291900000011]
+        },
+        "fallback": {
+          "median": 10569.380900000004,
+          "p95": 10618.396599999993,
+          "samples": [
+            10347.722999999998, 10618.396599999993, 10569.380900000004
+          ]
+        },
+        "representativeMcpSerialization": {
+          "median": 0.028500000000349246,
+          "p95": 0.02990000000136206,
+          "samples": [
+            0.02990000000136206, 0.028500000000349246, 0.025500000003376044
+          ]
+        }
+      },
+      "runs": [
+        {
+          "timingsMs": {
+            "unchanged": 2581.0558999999994,
+            "forcedFull": 10997.839400000004,
+            "incremental": 9292.7186,
+            "standalone": 1864.2603000000017,
+            "fallback": 10347.722999999998,
+            "representativeMcpSerialization": 0.02990000000136206
+          },
+          "stagesMs": {
+            "unchanged": {
+              "discoveryFingerprint": 949.8313000000016,
+              "trackedInputVerification": 1596.1535999999978,
+              "reportCloning": 34.737600000000384
+            },
+            "forcedFull": {
+              "discoveryFingerprint": 1387.3901000000042,
+              "inputResampling": 1504.9614000000001,
+              "trackedInputVerification": 3270.6106000000036,
+              "sourceDiscovery": 91.82200000000012,
+              "fileReading": 892.4405000000952,
+              "sourceParsing": 122.71649999996589,
+              "moduleResolution": 808.4549000000043,
+              "programConstruction": 4251.692699999996,
+              "typeCheckerInitialization": 28.300900000002002,
+              "symbolAndDependencyExtraction": 70.31649999995716,
+              "semanticReferenceExtraction": 57.74590000001626,
+              "graphConstruction": 61.813099999999395,
+              "ruleEvaluationAndClassification": 18.194600000002538,
+              "reportSerialization": 10.900999999998021,
+              "reportCloning": 30.700700000001234
+            },
+            "incremental": {
+              "discoveryFingerprint": 1708.4297000000006,
+              "inputResampling": 1657.938399999999,
+              "trackedInputVerification": 2594.6699999999983,
+              "sourceDiscovery": 78.53890000000683,
+              "fileReading": 763.7807000000539,
+              "sourceParsing": 0.3041000000011991,
+              "moduleResolution": 109.01329999994778,
+              "programConstruction": 2810.8139999999985,
+              "typeCheckerInitialization": 0.6572000000014668,
+              "symbolAndDependencyExtraction": 62.24250000019674,
+              "semanticReferenceExtraction": 43.189800000109244,
+              "graphConstruction": 61.21689999999944,
+              "ruleEvaluationAndClassification": 16.089999999996508,
+              "reportSerialization": 11.19210000000021,
+              "reportCloning": 30.486100000001898
+            },
+            "standalone": {
+              "sourceDiscovery": 81.51420000000508,
+              "fileReading": 748.3066999998846,
+              "sourceParsing": 76.71429999998509,
+              "moduleResolution": 412.3675000000221,
+              "programConstruction": 1479.077400000002,
+              "typeCheckerInitialization": 9.547200000000885,
+              "symbolAndDependencyExtraction": 52.49580000005517,
+              "semanticReferenceExtraction": 49.44510000001901,
+              "graphConstruction": 59.400699999998324,
+              "ruleEvaluationAndClassification": 6.26929999999993
+            },
+            "fallback": {
+              "discoveryFingerprint": 1740.1972999999925,
+              "inputResampling": 1412.2647999999972,
+              "trackedInputVerification": 2694.9432000000015,
+              "sourceDiscovery": 78.87970000000496,
+              "fileReading": 781.8873999998686,
+              "sourceParsing": 78.28190000011091,
+              "moduleResolution": 783.1800999999323,
+              "programConstruction": 3964.494899999998,
+              "typeCheckerInitialization": 16.3041000000012,
+              "symbolAndDependencyExtraction": 70.62290000011853,
+              "semanticReferenceExtraction": 50.86619999994582,
+              "graphConstruction": 59.35410000000411,
+              "ruleEvaluationAndClassification": 6.353499999997439,
+              "reportSerialization": 17.712699999996403,
+              "reportCloning": 31.152399999999034
+            }
+          },
+          "execution": {
+            "unchanged": {
+              "analysisMode": "reused",
+              "totalFiles": 1000,
+              "reusedFiles": 0,
+              "reparsedFiles": 0,
+              "reanalyzedFiles": 0,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": []
+            },
+            "forcedFull": {
+              "analysisMode": "full",
+              "totalFiles": 1000,
+              "reusedFiles": 0,
+              "reparsedFiles": 1000,
+              "reanalyzedFiles": 1000,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": ["No supported source modification identified"]
+            },
+            "incremental": {
+              "analysisMode": "incremental",
+              "totalFiles": 1000,
+              "reusedFiles": 999,
+              "reparsedFiles": 1,
+              "reanalyzedFiles": 1000,
+              "programReuseAttempts": 1,
+              "invalidatedFiles": 1,
+              "fallbackReasons": []
+            },
+            "fallback": {
+              "analysisMode": "full",
+              "totalFiles": 1000,
+              "reusedFiles": 0,
+              "reparsedFiles": 1000,
+              "reanalyzedFiles": 1000,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": [
+                "Configuration, resolution probe, or other non-source input changed"
+              ]
+            }
+          },
+          "equivalentToIndependentFull": true,
+          "fallbackEquivalentToIndependentFull": true
+        },
+        {
+          "timingsMs": {
+            "unchanged": 2241.6195000000007,
+            "forcedFull": 10870.714800000002,
+            "incremental": 8632.065600000002,
+            "standalone": 1639.640699999989,
+            "fallback": 10618.396599999993,
+            "representativeMcpSerialization": 0.028500000000349246
+          },
+          "stagesMs": {
+            "unchanged": {
+              "discoveryFingerprint": 868.9974000000002,
+              "trackedInputVerification": 1331.3674000000028,
+              "reportCloning": 41.04000000000087
+            },
+            "forcedFull": {
+              "discoveryFingerprint": 1960.105800000012,
+              "inputResampling": 1524.5924999999988,
+              "trackedInputVerification": 3014.276600000012,
+              "sourceDiscovery": 85.97650000000431,
+              "fileReading": 800.9292000001005,
+              "sourceParsing": 84.37040000036359,
+              "moduleResolution": 768.3613999998779,
+              "programConstruction": 3812.131899999993,
+              "typeCheckerInitialization": 30.50590000000375,
+              "symbolAndDependencyExtraction": 65.48070000011649,
+              "semanticReferenceExtraction": 45.39480000018375,
+              "graphConstruction": 59.95140000000538,
+              "ruleEvaluationAndClassification": 11.56689999999071,
+              "reportSerialization": 12.225900000004913,
+              "reportCloning": 31.320099999997183
+            },
+            "incremental": {
+              "discoveryFingerprint": 1368.8334999999934,
+              "inputResampling": 1471.7831000000006,
+              "trackedInputVerification": 2705.567599999995,
+              "sourceDiscovery": 89.6652999999933,
+              "fileReading": 635.6929000003729,
+              "sourceParsing": 0.38209999998798594,
+              "moduleResolution": 132.96540000023379,
+              "programConstruction": 2532.463699999993,
+              "typeCheckerInitialization": 0.9250000000029104,
+              "symbolAndDependencyExtraction": 77.91040000012435,
+              "semanticReferenceExtraction": 61.612899999905494,
+              "graphConstruction": 62.155099999989034,
+              "ruleEvaluationAndClassification": 13.219899999996414,
+              "reportSerialization": 11.087599999998929,
+              "reportCloning": 33.96950000000652
+            },
+            "standalone": {
+              "sourceDiscovery": 82.74160000000848,
+              "fileReading": 578.7369999999646,
+              "sourceParsing": 68.73310000017227,
+              "moduleResolution": 357.85370000031253,
+              "programConstruction": 1228.4375,
+              "typeCheckerInitialization": 10.231599999999162,
+              "symbolAndDependencyExtraction": 53.25370000023395,
+              "semanticReferenceExtraction": 49.24790000000212,
+              "graphConstruction": 60.92740000000049,
+              "ruleEvaluationAndClassification": 6.764999999999418
+            },
+            "fallback": {
+              "discoveryFingerprint": 1732.3986999999906,
+              "inputResampling": 1444.4964999999938,
+              "trackedInputVerification": 3351.311799999996,
+              "sourceDiscovery": 81.74130000000878,
+              "fileReading": 690.7052999999432,
+              "sourceParsing": 93.29649999958929,
+              "moduleResolution": 763.6916000001947,
+              "programConstruction": 3562.8027,
+              "typeCheckerInitialization": 13.44419999999809,
+              "symbolAndDependencyExtraction": 60.6339999998163,
+              "semanticReferenceExtraction": 42.565300000220304,
+              "graphConstruction": 88.25309999998717,
+              "ruleEvaluationAndClassification": 6.983499999987544,
+              "reportSerialization": 12.77620000000752,
+              "reportCloning": 30.453599999993457
+            }
+          },
+          "execution": {
+            "unchanged": {
+              "analysisMode": "reused",
+              "totalFiles": 1000,
+              "reusedFiles": 0,
+              "reparsedFiles": 0,
+              "reanalyzedFiles": 0,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": []
+            },
+            "forcedFull": {
+              "analysisMode": "full",
+              "totalFiles": 1000,
+              "reusedFiles": 0,
+              "reparsedFiles": 1000,
+              "reanalyzedFiles": 1000,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": ["No supported source modification identified"]
+            },
+            "incremental": {
+              "analysisMode": "incremental",
+              "totalFiles": 1000,
+              "reusedFiles": 999,
+              "reparsedFiles": 1,
+              "reanalyzedFiles": 1000,
+              "programReuseAttempts": 1,
+              "invalidatedFiles": 1,
+              "fallbackReasons": []
+            },
+            "fallback": {
+              "analysisMode": "full",
+              "totalFiles": 1000,
+              "reusedFiles": 0,
+              "reparsedFiles": 1000,
+              "reanalyzedFiles": 1000,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": [
+                "Configuration, resolution probe, or other non-source input changed"
+              ]
+            }
+          },
+          "equivalentToIndependentFull": true,
+          "fallbackEquivalentToIndependentFull": true
+        },
+        {
+          "timingsMs": {
+            "unchanged": 2290.7862000000023,
+            "forcedFull": 9686.062900000004,
+            "incremental": 9089.523099999991,
+            "standalone": 1759.291900000011,
+            "fallback": 10569.380900000004,
+            "representativeMcpSerialization": 0.025500000003376044
+          },
+          "stagesMs": {
+            "unchanged": {
+              "discoveryFingerprint": 842.8389000000025,
+              "trackedInputVerification": 1404.1105000000098,
+              "reportCloning": 43.61750000000757
+            },
+            "forcedFull": {
+              "discoveryFingerprint": 1540.1496000000043,
+              "inputResampling": 1279.387400000007,
+              "trackedInputVerification": 2834.9503000000113,
+              "sourceDiscovery": 91.43000000000757,
+              "fileReading": 648.884100000214,
+              "sourceParsing": 85.7328999999736,
+              "moduleResolution": 760.3753999998589,
+              "programConstruction": 3479.1362999999983,
+              "typeCheckerInitialization": 19.964000000007218,
+              "symbolAndDependencyExtraction": 66.10159999997995,
+              "semanticReferenceExtraction": 45.21300000016345,
+              "graphConstruction": 54.864199999996345,
+              "ruleEvaluationAndClassification": 11.20219999999972,
+              "reportSerialization": 20.62719999998808,
+              "reportCloning": 36.21140000000014
+            },
+            "incremental": {
+              "discoveryFingerprint": 1632.6466999999975,
+              "inputResampling": 1665.5360999999975,
+              "trackedInputVerification": 2596.1236000000063,
+              "sourceDiscovery": 87.60610000000452,
+              "fileReading": 678.7443999997049,
+              "sourceParsing": 0.6479000000108499,
+              "moduleResolution": 126.20480000018142,
+              "programConstruction": 2660.952900000004,
+              "typeCheckerInitialization": 1.203799999988405,
+              "symbolAndDependencyExtraction": 62.43160000030184,
+              "semanticReferenceExtraction": 50.95619999995688,
+              "graphConstruction": 58.51340000001073,
+              "ruleEvaluationAndClassification": 16.41359999999986,
+              "reportSerialization": 13.945899999991525,
+              "reportCloning": 35.59100000000035
+            },
+            "standalone": {
+              "sourceDiscovery": 88.56359999999404,
+              "fileReading": 654.6977000001498,
+              "sourceParsing": 74.1043999997346,
+              "moduleResolution": 400.4156000001094,
+              "programConstruction": 1353.8368000000046,
+              "typeCheckerInitialization": 9.234500000005937,
+              "symbolAndDependencyExtraction": 50.96049999973911,
+              "semanticReferenceExtraction": 49.78259999987495,
+              "graphConstruction": 58.86380000000645,
+              "ruleEvaluationAndClassification": 10.742000000012922
+            },
+            "fallback": {
+              "discoveryFingerprint": 1567.771499999988,
+              "inputResampling": 1218.567200000005,
+              "trackedInputVerification": 2729.717100000009,
+              "sourceDiscovery": 77.3174999999901,
+              "fileReading": 946.6425000000017,
+              "sourceParsing": 93.84159999983967,
+              "moduleResolution": 951.677999999898,
+              "programConstruction": 4534.855299999996,
+              "typeCheckerInitialization": 10.001499999998487,
+              "symbolAndDependencyExtraction": 66.32649999989371,
+              "semanticReferenceExtraction": 49.791000000128406,
+              "graphConstruction": 59.96949999999197,
+              "ruleEvaluationAndClassification": 9.011599999997998,
+              "reportSerialization": 12.96600000000035,
+              "reportCloning": 29.929900000002817
+            }
+          },
+          "execution": {
+            "unchanged": {
+              "analysisMode": "reused",
+              "totalFiles": 1000,
+              "reusedFiles": 0,
+              "reparsedFiles": 0,
+              "reanalyzedFiles": 0,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": []
+            },
+            "forcedFull": {
+              "analysisMode": "full",
+              "totalFiles": 1000,
+              "reusedFiles": 0,
+              "reparsedFiles": 1000,
+              "reanalyzedFiles": 1000,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": ["No supported source modification identified"]
+            },
+            "incremental": {
+              "analysisMode": "incremental",
+              "totalFiles": 1000,
+              "reusedFiles": 999,
+              "reparsedFiles": 1,
+              "reanalyzedFiles": 1000,
+              "programReuseAttempts": 1,
+              "invalidatedFiles": 1,
+              "fallbackReasons": []
+            },
+            "fallback": {
+              "analysisMode": "full",
+              "totalFiles": 1000,
+              "reusedFiles": 0,
+              "reparsedFiles": 1000,
+              "reanalyzedFiles": 1000,
+              "programReuseAttempts": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": [
+                "Configuration, resolution probe, or other non-source input changed"
+              ]
+            }
+          },
+          "equivalentToIndependentFull": true,
+          "fallbackEquivalentToIndependentFull": true
+        }
+      ],
+      "memoryBytes": [
+        {
+          "rss": 155856896,
+          "heapTotal": 105078784,
+          "heapUsed": 60872496,
+          "external": 2298636,
+          "arrayBuffers": 34739
+        },
+        {
+          "rss": 202076160,
+          "heapTotal": 136519680,
+          "heapUsed": 89129496,
+          "external": 2302666,
+          "arrayBuffers": 34739
+        },
+        {
+          "rss": 216739840,
+          "heapTotal": 146378752,
+          "heapUsed": 89489280,
+          "external": 2305549,
+          "arrayBuffers": 34739
+        },
+        {
+          "rss": 220983296,
+          "heapTotal": 145997824,
+          "heapUsed": 89693192,
+          "external": 2302666,
+          "arrayBuffers": 34739
+        }
+      ]
+    }
+  ]
+}

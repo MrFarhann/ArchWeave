@@ -3,6 +3,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import type { InputTracker } from '../input-tracking.js';
 import type { CompilerSourceCache } from './source-cache.js';
+import type { TimingCollector } from '../performance.js';
 import type {
   AnalysisDiagnostic,
   SemanticModuleResolver,
@@ -21,6 +22,7 @@ export function createCompilerContext(
   resolveSemanticModule?: SemanticModuleResolver,
   tracker?: InputTracker,
   sourceCache?: CompilerSourceCache,
+  timings?: TimingCollector,
 ) {
   const knownSet = new Set(knownFiles);
   const allowedCache = new Map<string, string | null>();
@@ -102,7 +104,8 @@ export function createCompilerContext(
         fileTextCache.set(absolute, undefined);
         return undefined;
       }
-      const text = ts.sys.readFile(actual);
+      const read = () => ts.sys.readFile(actual);
+      const text = timings ? timings.measure('fileReading', read) : read();
       fileTextCache.set(absolute, text);
       return text;
     } catch (error) {
@@ -233,8 +236,13 @@ export function createCompilerContext(
               text,
               languageVersion,
               shouldCreateNewSourceFile === true,
+              timings,
             )
-          : ts.createSourceFile(fileName, text, languageVersion, true);
+          : timings
+            ? timings.measure('sourceParsing', () =>
+                ts.createSourceFile(fileName, text, languageVersion, true),
+              )
+            : ts.createSourceFile(fileName, text, languageVersion, true);
       },
       getDefaultLibFileName: () => '',
       getCurrentDirectory: () => root,
@@ -245,6 +253,9 @@ export function createCompilerContext(
       getNewLine: () => '\n',
       fileExists,
       readFile,
+      // Reused programs otherwise carry resolution results without calling our
+      // constrained host or recording the probes in this generation's tracker.
+      hasInvalidatedResolutions: () => true,
       resolveModuleNameLiterals(
         literals,
         containingFile,
@@ -303,13 +314,22 @@ export function createCompilerContext(
               },
             };
           };
-          return tracker
-            ? tracker.withOwner(containingFile, resolve)
-            : resolve();
+          const trackedResolve = () =>
+            tracker ? tracker.withOwner(containingFile, resolve) : resolve();
+          return timings
+            ? timings.measure('moduleResolution', trackedResolve)
+            : trackedResolve();
         });
       },
     };
-    return ts.createProgram(files, programOptions, compilerHost);
+    const previous = sourceCache?.previousProgram(group, files, programOptions);
+    const create = () =>
+      ts.createProgram(files, programOptions, compilerHost, previous);
+    const program = timings
+      ? timings.measure('programConstruction', create)
+      : create();
+    sourceCache?.recordProgram(group, files, programOptions, program);
+    return program;
   }
   return { host, optionsFor, createProgram };
 }

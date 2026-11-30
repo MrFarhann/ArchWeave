@@ -13,6 +13,9 @@ describe('CLI integration', () => {
         [cli, command, fixture, '--json'],
         {
           encoding: 'utf8',
+          // Starting Node alongside other integration-test workers can take
+          // several seconds. Still bound a stuck child independently of Vitest.
+          timeout: 30_000,
         },
       );
 
@@ -30,6 +33,6 @@ describe('CLI integration', () => {
         ]),
       );
       expect(result.cycles).toContainEqual(['src/greeting.ts', 'src/title.ts']);
-    });
+    }, 35_000);
   }
 });

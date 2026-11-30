@@ -18,6 +18,7 @@ import { createCompilerContext } from './parser/compiler-context.js';
 import type { CompilerSourceCache } from './parser/source-cache.js';
 import { parseSource } from './parser/parse-source.js';
 import { collectReferences } from './semantic/references.js';
+import type { TimingCollector } from './performance.js';
 
 export type {
   AnalysisDiagnostic,
@@ -36,13 +37,14 @@ export function analyzeProject(
   discoveryOptions?: DiscoveryOptions,
   tracker?: InputTracker,
   sourceCache?: CompilerSourceCache,
+  timings?: TimingCollector,
 ): AnalysisResult {
   const diagnostics: AnalysisDiagnostic[] = [];
-  const { root, files, candidateFiles } = discoverSourceFiles(
-    projectRoot,
-    diagnostics,
-    discoveryOptions,
-  );
+  const discover = () =>
+    discoverSourceFiles(projectRoot, diagnostics, discoveryOptions);
+  const { root, files, candidateFiles } = timings
+    ? timings.measure('sourceDiscovery', discover)
+    : discover();
   const edges: AnalysisEdge[] = [];
   const symbols: AnalysisSymbol[] = [];
   const exports: AnalysisExport[] = [];
@@ -55,6 +57,7 @@ export function analyzeProject(
     resolveSemanticModule,
     tracker,
     sourceCache,
+    timings,
   );
   const groups = new Map<
     string,
@@ -76,7 +79,11 @@ export function analyzeProject(
       group.options,
       groupKey,
     );
-    const checker = program.getTypeChecker();
+    const checker = timings
+      ? timings.measure('typeCheckerInitialization', () =>
+          program.getTypeChecker(),
+        )
+      : program.getTypeChecker();
     for (const file of group.files) {
       const source = program.getSourceFile(path.join(root, file));
       if (!source) {
@@ -102,13 +109,24 @@ export function analyzeProject(
           symbols,
           exports,
           diagnostics,
+          ...(timings ? { timings } : {}),
         });
-      if (tracker) tracker.withOwner(path.join(root, file), parse);
-      else parse();
-      references.push(...collectReferences(root, file, source, checker, known));
+      const extract = () =>
+        tracker ? tracker.withOwner(path.join(root, file), parse) : parse();
+      if (timings) timings.measure('symbolAndDependencyExtraction', extract);
+      else extract();
+      const refs = () => collectReferences(root, file, source, checker, known);
+      references.push(
+        ...(timings
+          ? timings.measure('semanticReferenceExtraction', refs)
+          : refs()),
+      );
       sourceCache?.recordReanalysis(path.join(root, file));
     }
   }
+  // Programs retain their compiler hosts. Release predecessor maps so a
+  // long-lived session cannot retain an unbounded chain of generations.
+  sourceCache?.finishGeneration();
   return {
     schemaVersion: 1,
     root,

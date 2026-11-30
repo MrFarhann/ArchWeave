@@ -1,4 +1,5 @@
 export * from './analyzer.js';
+export * from './performance.js';
 export * from './frameworks/index.js';
 export * from './workspace/index.js';
 export * from './analysis-service.js';

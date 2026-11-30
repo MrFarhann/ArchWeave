@@ -1,10 +1,16 @@
 import path from 'node:path';
 import ts from 'typescript';
+import type { TimingCollector } from '../performance.js';
 
 interface CachedSource {
   text: string;
   settings: string;
   source: ts.SourceFile;
+}
+
+interface CachedProgram {
+  signature: string;
+  program: ts.Program;
 }
 
 /** A deliberately narrow subset: ordinary external modules with no ambient
@@ -51,11 +57,13 @@ export function isSafeModuleText(file: string, text: string): boolean {
   }
 }
 
-/** Session-private parsed syntax cache. A fresh compiler program and checker are
- * always constructed; no ArchWeave semantic records are cached here. */
+/** Session-private compiler inputs. No ArchWeave semantic records are cached. */
 export class CompilerSourceCache {
-  readonly #previous: ReadonlyMap<string, CachedSource>;
+  #previous: ReadonlyMap<string, CachedSource> | undefined;
+  #previousPrograms: ReadonlyMap<string, CachedProgram> | undefined;
   readonly #entries = new Map<string, CachedSource>();
+  readonly #programs = new Map<string, CachedProgram>();
+  #programReuseAttempts = 0;
   readonly #reused = new Set<string>();
   readonly #parsed = new Set<string>();
   readonly #reanalyzed = new Set<string>();
@@ -64,7 +72,44 @@ export class CompilerSourceCache {
     previous?: CompilerSourceCache,
     private readonly parse: typeof ts.createSourceFile = ts.createSourceFile,
   ) {
-    this.#previous = previous ? previous.#entries : new Map();
+    this.#previous = previous ? previous.#entries : undefined;
+    this.#previousPrograms = previous ? previous.#programs : undefined;
+  }
+
+  /** Drop old generations once all groups have been constructed. */
+  finishGeneration(): void {
+    this.#previous = undefined;
+    this.#previousPrograms = undefined;
+  }
+
+  /** Programs supplied as oldProgram; TypeScript chooses what it can reuse. */
+  get programReuseAttempts(): number {
+    return this.#programReuseAttempts;
+  }
+
+  /** Only reuse a group whose complete root list and compiler options match. */
+  previousProgram(
+    group: string,
+    files: readonly string[],
+    options: ts.CompilerOptions,
+  ): ts.Program | undefined {
+    const signature = JSON.stringify([files, options]);
+    const previous = this.#previousPrograms?.get(group);
+    if (!previous || previous.signature !== signature) return undefined;
+    this.#programReuseAttempts++;
+    return previous.program;
+  }
+
+  recordProgram(
+    group: string,
+    files: readonly string[],
+    options: ts.CompilerOptions,
+    program: ts.Program,
+  ): void {
+    this.#programs.set(group, {
+      signature: JSON.stringify([files, options]),
+      program,
+    });
   }
 
   get reusedFiles(): number {
@@ -101,11 +146,15 @@ export class CompilerSourceCache {
     text: string,
     languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
     forceNew: boolean,
+    timings?: TimingCollector,
   ): ts.SourceFile {
     const absolute = path.resolve(fileName);
     const key = JSON.stringify([group, absolute]);
     const settings = JSON.stringify(languageVersion);
-    const previous = this.#previous.get(key);
+    const current = this.#entries.get(key);
+    if (!forceNew && current?.text === text && current.settings === settings)
+      return current.source;
+    const previous = this.#previous?.get(key);
     if (
       !forceNew &&
       previous?.text === text &&
@@ -115,7 +164,8 @@ export class CompilerSourceCache {
       this.#reused.add(absolute);
       return previous.source;
     }
-    const source = this.parse(fileName, text, languageVersion, true);
+    const parse = () => this.parse(fileName, text, languageVersion, true);
+    const source = timings ? timings.measure('sourceParsing', parse) : parse();
     this.#entries.set(key, { text, settings, source });
     this.#parsed.add(absolute);
     return source;

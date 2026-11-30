@@ -110,7 +110,10 @@ function bounded<T>(items: readonly T[], limit: number) {
 }
 
 function output(
-  snapshot: AnalysisSessionSnapshot,
+  snapshot: Pick<
+    AnalysisSessionSnapshot,
+    'freshness' | 'analyzedAt' | 'complete' | 'execution'
+  >,
   data: Record<string, unknown>,
 ) {
   const state = { redacted: false };
@@ -157,7 +160,9 @@ export function createMcpServer(root: string): McpServer {
     { adapterRegistry: adapters, ruleRegistry: rules },
     { registriesAreStable: true },
   );
-  const verified = (snapshot: AnalysisSessionSnapshot) => {
+  const verified = <T extends Pick<AnalysisSessionSnapshot, 'freshness'>>(
+    snapshot: T,
+  ): T => {
     if (snapshot.freshness === 'not-verified')
       throw new Error(
         'Workspace freshness could not be verified. Retry after filesystem changes settle.',
@@ -166,6 +171,15 @@ export function createMcpServer(root: string): McpServer {
   };
   // Configuration or parser errors can contain repository text; do not send it to an MCP client.
   const session = {
+    getOverview: () =>
+      workspaceSession
+        .getOverview()
+        .catch(() => {
+          throw new Error(
+            'Workspace analysis failed. Inspect configuration and diagnostics locally.',
+          );
+        })
+        .then(verified),
     getSnapshot: () =>
       workspaceSession
         .getSnapshot()
@@ -211,19 +225,15 @@ export function createMcpServer(root: string): McpServer {
       annotations: annotation,
     },
     async () => {
-      const snapshot = await session.getSnapshot();
-      const { analysis, check } = snapshot.report;
+      const snapshot = await session.getOverview();
       return output(snapshot, {
-        root: analysis.root,
-        files: analysis.files.length,
-        symbols: analysis.symbols.length,
-        dependencies: analysis.edges.length,
-        packages: analysis.workspace.packages.length,
-        violations: {
-          ...check.summary,
-          passed: snapshot.complete && check.summary.passed,
-        },
-        diagnostics: analysis.diagnostics.length,
+        root: snapshot.root,
+        files: snapshot.files,
+        symbols: snapshot.symbols,
+        dependencies: snapshot.dependencies,
+        packages: snapshot.packages,
+        violations: snapshot.violations,
+        diagnostics: snapshot.diagnostics,
       });
     },
   );

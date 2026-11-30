@@ -1,0 +1,236 @@
+{
+  "methodology": {
+    "description": "Synthetic workspace; each sample performs verified unchanged query, forced full session refresh, leaf edit incremental refresh, independent standalone analysis, and configuration-change fallback. Forced full and incremental include verification and consumer cloning; standalone does not. Every changed report is compared to independent analysis.",
+    "sizes": [120],
+    "runs": 3,
+    "percentile": "nearest rank",
+    "memory": "process.memoryUsage after initial generation and each completed cycle; explicit GC requested; process-wide, not per-session retained size",
+    "fixture": "Eight workspace packages with dependency chains, a shared path alias, and an external declaration input."
+  },
+  "environment": {
+    "node": "v22.18.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13400F"
+  },
+  "results": [
+    {
+      "sourceFiles": 120,
+      "initialSessionMs": 568.4218000000001,
+      "timingsMs": {
+        "unchanged": {
+          "median": 304.1681000000008,
+          "p95": 497.7435999999998,
+          "samples": [149.58780000000002, 497.7435999999998, 304.1681000000008]
+        },
+        "forcedFull": {
+          "median": 1305.571,
+          "p95": 1379.4725000000008,
+          "samples": [609.2586999999999, 1379.4725000000008, 1305.571]
+        },
+        "incremental": {
+          "median": 1283.8212999999996,
+          "p95": 1498.6851000000006,
+          "samples": [697.3217999999999, 1498.6851000000006, 1283.8212999999996]
+        },
+        "standalone": {
+          "median": 227.14030000000002,
+          "p95": 242.35390000000007,
+          "samples": [
+            142.17160000000013, 227.14030000000002, 242.35390000000007
+          ]
+        },
+        "fallback": {
+          "median": 1299.3983000000003,
+          "p95": 1504.4681,
+          "samples": [1299.3983000000003, 1275.1521000000002, 1504.4681]
+        }
+      },
+      "runs": [
+        {
+          "timingsMs": {
+            "unchanged": 149.58780000000002,
+            "forcedFull": 609.2586999999999,
+            "incremental": 697.3217999999999,
+            "standalone": 142.17160000000013,
+            "fallback": 1299.3983000000003
+          },
+          "execution": {
+            "unchanged": {
+              "analysisMode": "reused",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 0,
+              "reanalyzedFiles": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": []
+            },
+            "forcedFull": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "invalidatedFiles": 0,
+              "fallbackReasons": ["No supported source modification identified"]
+            },
+            "incremental": {
+              "analysisMode": "incremental",
+              "totalFiles": 120,
+              "reusedFiles": 119,
+              "reparsedFiles": 1,
+              "reanalyzedFiles": 120,
+              "invalidatedFiles": 1,
+              "fallbackReasons": []
+            },
+            "fallback": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "invalidatedFiles": 0,
+              "fallbackReasons": [
+                "Configuration, resolution probe, or other non-source input changed"
+              ]
+            }
+          },
+          "equivalentToIndependentFull": true,
+          "fallbackEquivalentToIndependentFull": true
+        },
+        {
+          "timingsMs": {
+            "unchanged": 497.7435999999998,
+            "forcedFull": 1379.4725000000008,
+            "incremental": 1498.6851000000006,
+            "standalone": 227.14030000000002,
+            "fallback": 1275.1521000000002
+          },
+          "execution": {
+            "unchanged": {
+              "analysisMode": "reused",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 0,
+              "reanalyzedFiles": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": []
+            },
+            "forcedFull": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "invalidatedFiles": 0,
+              "fallbackReasons": ["No supported source modification identified"]
+            },
+            "incremental": {
+              "analysisMode": "incremental",
+              "totalFiles": 120,
+              "reusedFiles": 119,
+              "reparsedFiles": 1,
+              "reanalyzedFiles": 120,
+              "invalidatedFiles": 1,
+              "fallbackReasons": []
+            },
+            "fallback": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "invalidatedFiles": 0,
+              "fallbackReasons": [
+                "Configuration, resolution probe, or other non-source input changed"
+              ]
+            }
+          },
+          "equivalentToIndependentFull": true,
+          "fallbackEquivalentToIndependentFull": true
+        },
+        {
+          "timingsMs": {
+            "unchanged": 304.1681000000008,
+            "forcedFull": 1305.571,
+            "incremental": 1283.8212999999996,
+            "standalone": 242.35390000000007,
+            "fallback": 1504.4681
+          },
+          "execution": {
+            "unchanged": {
+              "analysisMode": "reused",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 0,
+              "reanalyzedFiles": 0,
+              "invalidatedFiles": 0,
+              "fallbackReasons": []
+            },
+            "forcedFull": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "invalidatedFiles": 0,
+              "fallbackReasons": ["No supported source modification identified"]
+            },
+            "incremental": {
+              "analysisMode": "incremental",
+              "totalFiles": 120,
+              "reusedFiles": 119,
+              "reparsedFiles": 1,
+              "reanalyzedFiles": 120,
+              "invalidatedFiles": 1,
+              "fallbackReasons": []
+            },
+            "fallback": {
+              "analysisMode": "full",
+              "totalFiles": 120,
+              "reusedFiles": 0,
+              "reparsedFiles": 120,
+              "reanalyzedFiles": 120,
+              "invalidatedFiles": 0,
+              "fallbackReasons": [
+                "Configuration, resolution probe, or other non-source input changed"
+              ]
+            }
+          },
+          "equivalentToIndependentFull": true,
+          "fallbackEquivalentToIndependentFull": true
+        }
+      ],
+      "memoryBytes": [
+        {
+          "rss": 109117440,
+          "heapTotal": 57655296,
+          "heapUsed": 38903608,
+          "external": 2295965,
+          "arrayBuffers": 26547
+        },
+        {
+          "rss": 138477568,
+          "heapTotal": 85442560,
+          "heapUsed": 43643992,
+          "external": 2315621,
+          "arrayBuffers": 26547
+        },
+        {
+          "rss": 143175680,
+          "heapTotal": 81485824,
+          "heapUsed": 44601856,
+          "external": 2284716,
+          "arrayBuffers": 26547
+        },
+        {
+          "rss": 144613376,
+          "heapTotal": 81223680,
+          "heapUsed": 44835720,
+          "external": 2285116,
+          "arrayBuffers": 26547
+        }
+      ]
+    }
+  ]
+}

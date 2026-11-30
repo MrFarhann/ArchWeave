@@ -364,6 +364,17 @@ describe('MCP stdio integration', () => {
           files: 2,
           analysis: { freshness: 'freshly-analyzed', complete: true },
         });
+        const unchangedOverview = await client.callTool({
+          name: 'get_project_overview',
+          arguments: {},
+        });
+        expect(unchangedOverview.structuredContent).toMatchObject({
+          files: 2,
+          analysis: {
+            freshness: 'fresh',
+            execution: { analysisMode: 'reused' },
+          },
+        });
         const found = await client.callTool({
           name: 'search_symbols',
           arguments: { query: 'helper', limit: 1 },

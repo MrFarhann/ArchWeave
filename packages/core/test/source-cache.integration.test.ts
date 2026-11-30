@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
@@ -100,11 +100,72 @@ describe('compiler syntax reuse', () => {
       expect(next.reusedFiles).toBe(1);
       expect(next.reparsedFiles).toBe(1);
       expect(next.reanalyzedFiles).toBe(2);
+      expect(next.programReuseAttempts).toBe(1);
       expect(nextParse).toHaveBeenCalledTimes(1);
       expect(path.normalize(nextParse.mock.calls[0]?.[0] ?? '')).toBe(
         dependency,
       );
       expect(incremental).toEqual(analyzeProject(root));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('matches full analysis through repeated program generations and resolution changes', () => {
+    const root = mkdtempSync(
+      path.join(os.tmpdir(), 'archweave-program-cache-'),
+    );
+    try {
+      for (const group of ['one', 'two']) {
+        mkdirSync(path.join(root, group));
+        writeFileSync(path.join(root, group, 'tsconfig.json'), '{}');
+        writeFileSync(
+          path.join(root, group, 'model.ts'),
+          'export const value = 1;',
+        );
+        writeFileSync(
+          path.join(root, group, 'index.ts'),
+          "export { value } from './model';\n",
+        );
+      }
+      let cache = new CompilerSourceCache();
+      analyzeProject(root, undefined, undefined, undefined, cache);
+      for (const text of [
+        'export const value = "changed";',
+        'export function value(x: string): string; export function value(x: number): number; export function value(x: string | number) { return x; }',
+        'export const renamed = true;',
+        'export const value = { restored: true };',
+      ]) {
+        writeFileSync(path.join(root, 'one', 'model.ts'), text);
+        cache = new CompilerSourceCache(cache);
+        const incremental = analyzeProject(
+          root,
+          undefined,
+          undefined,
+          undefined,
+          cache,
+        );
+        expect(cache.programReuseAttempts).toBe(2);
+        expect(incremental).toEqual(analyzeProject(root));
+      }
+
+      // An unchanged importer must resolve the newly available target again.
+      writeFileSync(
+        path.join(root, 'one', 'index.ts'),
+        "export { value } from './new-model';\n",
+      );
+      cache = new CompilerSourceCache(cache);
+      expect(
+        analyzeProject(root, undefined, undefined, undefined, cache),
+      ).toEqual(analyzeProject(root));
+      writeFileSync(
+        path.join(root, 'one', 'new-model.ts'),
+        'export const value = 42;',
+      );
+      cache = new CompilerSourceCache(cache);
+      expect(
+        analyzeProject(root, undefined, undefined, undefined, cache),
+      ).toEqual(analyzeProject(root));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
