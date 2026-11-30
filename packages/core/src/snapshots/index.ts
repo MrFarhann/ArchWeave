@@ -52,7 +52,8 @@ const packageMetadata = JSON.parse(
 ) as { version?: unknown };
 if (typeof packageMetadata.version !== 'string' || !packageMetadata.version)
   throw new Error('ArchWeave package version unavailable');
-const analyzerVersion = packageMetadata.version;
+export const ARCHITECTURE_SNAPSHOT_ANALYZER_VERSION = packageMetadata.version;
+const analyzerVersion = ARCHITECTURE_SNAPSHOT_ANALYZER_VERSION;
 const sha = (value: string): string =>
   createHash('sha256').update(value).digest('hex');
 const byJson = <T>(a: T, b: T): number =>

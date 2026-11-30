@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   mkdirSync,
   mkdtempSync,
+  copyFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -17,6 +18,7 @@ import {
 } from '../src/snapshots/index.js';
 import {
   listArchitectureSnapshots,
+  listArchitectureSnapshotPage,
   readArchitectureSnapshot,
   writeArchitectureSnapshot,
 } from '../src/snapshots/storage.js';
@@ -225,5 +227,91 @@ it('refuses snapshot storage through a symlinked directory', async () => {
   symlinkSync(outside, path.join(root, '.archweave'), 'junction');
   await expect(writeArchitectureSnapshot(root, snapshot)).rejects.toThrow(
     'symlink',
+  );
+});
+
+it('paginates validated metadata and reports corrupt selected entries', async () => {
+  const root = fixture();
+  write(root, 'src/index.ts', 'export const value = 1;\n');
+  const session = new AnalysisSession(root);
+  const snapshot = await session.getSnapshot();
+  const stored = await Promise.all(
+    ['a', 'b', 'c'].map((digit) =>
+      writeArchitectureSnapshot(
+        root,
+        createArchitectureSnapshot(snapshot, {
+          sourceFingerprint: digit.repeat(64),
+        }),
+      ),
+    ),
+  );
+  const first = await listArchitectureSnapshotPage(root, { limit: 1 });
+  expect(first.snapshots).toHaveLength(1);
+  expect(first.snapshots[0]).not.toHaveProperty('classifications');
+  expect(first.nextCursor).toBe(first.snapshots[0]?.id);
+  const second = await listArchitectureSnapshotPage(root, {
+    limit: 2,
+    after: first.nextCursor,
+  });
+  expect(second.snapshots).toHaveLength(2);
+  expect(second.nextCursor).toBeUndefined();
+  expect(
+    new Set([...first.snapshots, ...second.snapshots].map((item) => item.id))
+      .size,
+  ).toBe(3);
+  await expect(
+    listArchitectureSnapshotPage(root, { limit: 101 }),
+  ).rejects.toThrow('page size');
+  await expect(
+    listArchitectureSnapshotPage(root, { after: '../bad' }),
+  ).rejects.toThrow('identifier');
+  for (const file of stored) writeFileSync(file, '{}');
+  await expect(
+    listArchitectureSnapshotPage(root, { limit: 1 }),
+  ).rejects.toThrow('schema');
+});
+
+it('rejects a valid snapshot copied from another workspace', async () => {
+  const source = fixture();
+  const target = fixture();
+  write(source, 'index.ts', 'export const value = 1;');
+  const snapshot = createArchitectureSnapshot(
+    await new AnalysisSession(source).getSnapshot(),
+    {
+      sourceFingerprint: 'a'.repeat(64),
+    },
+  );
+  const sourceFile = await writeArchitectureSnapshot(source, snapshot);
+  const targetDirectory = path.join(target, '.archweave', 'snapshots');
+  mkdirSync(targetDirectory, { recursive: true });
+  copyFileSync(
+    sourceFile,
+    path.join(targetDirectory, `${snapshot.id.slice(9)}.json`),
+  );
+  await expect(readArchitectureSnapshot(target, snapshot.id)).rejects.toThrow(
+    'different workspace',
+  );
+  await expect(listArchitectureSnapshotPage(target)).rejects.toThrow(
+    'different workspace',
+  );
+});
+
+it('bounds aggregate bytes without preventing smaller pages', async () => {
+  const root = fixture();
+  write(root, 'index.ts', 'export const value = 1;');
+  const verified = await new AnalysisSession(root).getSnapshot();
+  const padding = ' '.repeat(11 * 1024 * 1024);
+  for (const digit of ['a', 'b', 'c']) {
+    const snapshot = createArchitectureSnapshot(verified, {
+      sourceFingerprint: digit.repeat(64),
+    });
+    const location = await writeArchitectureSnapshot(root, snapshot);
+    writeFileSync(location, JSON.stringify(snapshot) + padding);
+  }
+  expect(
+    (await listArchitectureSnapshotPage(root, { limit: 2 })).snapshots,
+  ).toHaveLength(2);
+  await expect(listArchitectureSnapshots(root)).rejects.toThrow(
+    'aggregate size limit',
   );
 });

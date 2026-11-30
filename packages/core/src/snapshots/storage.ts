@@ -1,14 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, realpathSync } from 'node:fs';
-import { link, lstat, mkdir, open, readdir, unlink } from 'node:fs/promises';
+import { link, lstat, mkdir, open, opendir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import {
   validateArchitectureSnapshot,
+  ARCHITECTURE_SNAPSHOT_ANALYZER_VERSION,
   type ArchitectureSnapshot,
 } from './index.js';
 
 const MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024;
 const MAX_SNAPSHOT_ENTRIES = 10_000;
+const MAX_LIST_BYTES = 32 * 1024 * 1024;
+const MAX_PAGE_SIZE = 100;
 const idPattern = /^snapshot:([a-f0-9]{64})$/;
 
 function fileName(id: string): string {
@@ -55,6 +58,8 @@ export async function writeArchitectureSnapshot(
   raw: unknown,
 ): Promise<string> {
   const snapshot = validateArchitectureSnapshot(raw);
+  if (snapshot.analyzerVersion !== ARCHITECTURE_SNAPSHOT_ANALYZER_VERSION)
+    throw new Error('Incompatible architecture snapshot analyzer version');
   const workspaceId = `workspace:${createHash('sha256').update(realpathSync.native(root)).digest('hex')}`;
   if (snapshot.workspaceId !== workspaceId)
     throw new Error('Snapshot belongs to a different workspace');
@@ -94,6 +99,14 @@ export async function readArchitectureSnapshot(
   root: string,
   id: string,
 ): Promise<ArchitectureSnapshot> {
+  return (await readSnapshot(root, id, MAX_SNAPSHOT_BYTES)).snapshot;
+}
+
+async function readSnapshot(
+  root: string,
+  id: string,
+  remainingBytes: number,
+): Promise<{ snapshot: ArchitectureSnapshot; bytes: number }> {
   const name = fileName(id);
   const directory = await snapshotDirectory(root, false);
   if (!directory) throw new Error('Architecture snapshot not found');
@@ -101,6 +114,8 @@ export async function readArchitectureSnapshot(
   const info = await lstat(file);
   if (info.isSymbolicLink() || !info.isFile() || info.size > MAX_SNAPSHOT_BYTES)
     throw new Error('Invalid architecture snapshot file');
+  if (info.size > remainingBytes)
+    throw new Error('Architecture snapshot list exceeds aggregate size limit');
   const handle = await open(
     file,
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
@@ -114,39 +129,123 @@ export async function readArchitectureSnapshot(
       opened.size !== info.size
     )
       throw new Error('Architecture snapshot file changed during read');
-    const data = await handle.readFile('utf8');
+    // Allocate a fixed buffer; readFile could allocate without bound if an
+    // untrusted file grows after stat. One extra byte detects that growth.
+    const buffer = Buffer.alloc(info.size + 1);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        offset,
+        buffer.length - offset,
+        null,
+      );
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
     const after = await handle.stat();
     if (
       after.size !== info.size ||
       after.mtimeMs !== info.mtimeMs ||
       after.ctimeMs !== info.ctimeMs ||
-      Buffer.byteLength(data) !== info.size
+      offset !== info.size
     )
       throw new Error('Architecture snapshot file changed during read');
-    const snapshot = validateArchitectureSnapshot(JSON.parse(data) as unknown);
+    const snapshot = validateArchitectureSnapshot(
+      JSON.parse(buffer.subarray(0, offset).toString('utf8')) as unknown,
+    );
     if (snapshot.id !== id)
       throw new Error('Architecture snapshot identifier mismatch');
-    return snapshot;
+    const workspaceId = `workspace:${createHash('sha256').update(realpathSync.native(root)).digest('hex')}`;
+    if (snapshot.workspaceId !== workspaceId)
+      throw new Error('Snapshot belongs to a different workspace');
+    if (snapshot.analyzerVersion !== ARCHITECTURE_SNAPSHOT_ANALYZER_VERSION)
+      throw new Error('Incompatible architecture snapshot analyzer version');
+    return { snapshot, bytes: info.size };
   } finally {
     await handle.close();
   }
 }
 
-/** List validated snapshots. A corrupt entry is reported instead of silently skipped. */
+async function snapshotNames(root: string): Promise<string[]> {
+  const directory = await snapshotDirectory(root, false);
+  if (!directory) return [];
+  const names: string[] = [];
+  let seen = 0;
+  // Limit all entries, including unrelated or malicious names, before retaining
+  // them in memory. A page cursor is a snapshot ID in lexicographic order.
+  const entries = await opendir(directory);
+  for await (const entry of entries) {
+    if (++seen > MAX_SNAPSHOT_ENTRIES)
+      throw new Error('Too many snapshot directory entries');
+    if (/^[a-f0-9]{64}\.json$/.test(entry.name)) names.push(entry.name);
+  }
+  return names.sort();
+}
+
+/** List validated snapshots with bounded enumeration and aggregate bytes. */
 export async function listArchitectureSnapshots(
   root: string,
 ): Promise<ArchitectureSnapshot[]> {
-  const directory = await snapshotDirectory(root, false);
-  if (!directory) return [];
-  const names = (await readdir(directory))
-    .filter((name) => /^[a-f0-9]{64}\.json$/.test(name))
-    .sort();
-  if (names.length > MAX_SNAPSHOT_ENTRIES)
-    throw new Error('Too many architecture snapshots');
+  const names = await snapshotNames(root);
   const snapshots: ArchitectureSnapshot[] = [];
-  for (const name of names)
-    snapshots.push(
-      await readArchitectureSnapshot(root, `snapshot:${name.slice(0, -5)}`),
+  let remaining = MAX_LIST_BYTES;
+  for (const name of names) {
+    const result = await readSnapshot(
+      root,
+      `snapshot:${name.slice(0, -5)}`,
+      remaining,
     );
+    remaining -= result.bytes;
+    snapshots.push(result.snapshot);
+  }
   return snapshots;
+}
+
+export interface ArchitectureSnapshotMetadata {
+  id: string;
+  workspaceId: string;
+  analyzerVersion: string;
+  complete: boolean;
+  revision?: string;
+  metrics: ArchitectureSnapshot['metrics'];
+}
+
+/** Metadata pages validate every returned snapshot; corrupt entries fail the page. */
+export async function listArchitectureSnapshotPage(
+  root: string,
+  options: { limit?: number; after?: string } = {},
+): Promise<{ snapshots: ArchitectureSnapshotMetadata[]; nextCursor?: string }> {
+  const limit = options.limit ?? 50;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE)
+    throw new Error('Invalid architecture snapshot page size');
+  const after =
+    options.after === undefined ? undefined : fileName(options.after);
+  const names = (await snapshotNames(root)).filter(
+    (name) => !after || name > after,
+  );
+  const selected = names.slice(0, limit);
+  const snapshots: ArchitectureSnapshotMetadata[] = [];
+  let remaining = MAX_LIST_BYTES;
+  for (const name of selected) {
+    const { snapshot, bytes } = await readSnapshot(
+      root,
+      `snapshot:${name.slice(0, -5)}`,
+      remaining,
+    );
+    remaining -= bytes;
+    snapshots.push({
+      id: snapshot.id,
+      workspaceId: snapshot.workspaceId,
+      analyzerVersion: snapshot.analyzerVersion,
+      complete: snapshot.complete,
+      ...(snapshot.revision ? { revision: snapshot.revision } : {}),
+      metrics: snapshot.metrics,
+    });
+  }
+  const last = snapshots.at(-1);
+  return {
+    snapshots,
+    ...(names.length > selected.length && last ? { nextCursor: last.id } : {}),
+  };
 }

@@ -236,51 +236,60 @@ export function createCompilerContext(
         compilerOptions,
       ) {
         return literals.map((literal) => {
-          const standard = ts.resolveModuleName(
-            literal.text,
-            containingFile,
-            compilerOptions,
-            host,
-            undefined,
-            redirectedReference,
-          );
-          if (
-            (standard.resolvedModule &&
-              !standard.resolvedModule.isExternalLibraryImport) ||
-            !resolveSemanticModule ||
-            !(
-              ts.isImportDeclaration(literal.parent) ||
-              ts.isExportDeclaration(literal.parent)
+          const resolve = () => {
+            const standard = ts.resolveModuleName(
+              literal.text,
+              containingFile,
+              compilerOptions,
+              host,
+              undefined,
+              redirectedReference,
+            );
+            if (
+              (standard.resolvedModule &&
+                !standard.resolvedModule.isExternalLibraryImport) ||
+              !resolveSemanticModule ||
+              !(
+                ts.isImportDeclaration(literal.parent) ||
+                ts.isExportDeclaration(literal.parent)
+              )
             )
-          )
-            return standard;
-          const from = slash(path.relative(root, containingFile));
-          const target = resolveSemanticModule(from, literal.text, knownFiles);
-          if (!target || !knownSet.has(target)) return standard;
-          const absolute = path.join(root, target);
-          if (!fileExists(absolute)) return standard;
-          const extension = /\.tsx$/i.test(target)
-            ? ts.Extension.Tsx
-            : /\.mts$/i.test(target)
-              ? ts.Extension.Mts
-              : /\.cts$/i.test(target)
-                ? ts.Extension.Cts
-                : /\.jsx$/i.test(target)
-                  ? ts.Extension.Jsx
-                  : /\.mjs$/i.test(target)
-                    ? ts.Extension.Mjs
-                    : /\.cjs$/i.test(target)
-                      ? ts.Extension.Cjs
-                      : /\.js$/i.test(target)
-                        ? ts.Extension.Js
-                        : ts.Extension.Ts;
-          return {
-            resolvedModule: {
-              resolvedFileName: absolute,
-              extension,
-              isExternalLibraryImport: false,
-            },
+              return standard;
+            const from = slash(path.relative(root, containingFile));
+            const target = resolveSemanticModule(
+              from,
+              literal.text,
+              knownFiles,
+            );
+            if (!target || !knownSet.has(target)) return standard;
+            const absolute = path.join(root, target);
+            if (!fileExists(absolute)) return standard;
+            const extension = /\.tsx$/i.test(target)
+              ? ts.Extension.Tsx
+              : /\.mts$/i.test(target)
+                ? ts.Extension.Mts
+                : /\.cts$/i.test(target)
+                  ? ts.Extension.Cts
+                  : /\.jsx$/i.test(target)
+                    ? ts.Extension.Jsx
+                    : /\.mjs$/i.test(target)
+                      ? ts.Extension.Mjs
+                      : /\.cjs$/i.test(target)
+                        ? ts.Extension.Cjs
+                        : /\.js$/i.test(target)
+                          ? ts.Extension.Js
+                          : ts.Extension.Ts;
+            return {
+              resolvedModule: {
+                resolvedFileName: absolute,
+                extension,
+                isExternalLibraryImport: false,
+              },
+            };
           };
+          return tracker
+            ? tracker.withOwner(containingFile, resolve)
+            : resolve();
         });
       },
     };

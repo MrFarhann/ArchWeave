@@ -2,6 +2,8 @@
 
 Session verification tracks discovery inputs and compiler reads and resolution probes; changes still cause a full analysis. Persistent caching, incremental reanalysis, and snapshot/drift MCP tools are not yet available. A custom registry's stability attestation includes its callbacks and all their inputs.
 
+The core session also exposes a partial, explicitly incomplete input manifest for verified generations. This is not a new MCP tool and does not establish incremental safety.
+
 ArchWeave's preview stdio server is read-only and calls shared core services. After building, start it with `node packages/cli/dist/index.js mcp serve <workspace>`. The process uses stdout for the MCP protocol; do not send other output there.
 
 For Codex, build ArchWeave and register the local server using absolute paths (replace the placeholders for your installation and target workspace):

@@ -85,19 +85,22 @@ export function analyzeProject(
         });
         continue;
       }
-      parseSource({
-        root,
-        file,
-        source,
-        checker,
-        options: group.options,
-        host: compiler.host,
-        known,
-        edges,
-        symbols,
-        exports,
-        diagnostics,
-      });
+      const parse = () =>
+        parseSource({
+          root,
+          file,
+          source,
+          checker,
+          options: group.options,
+          host: compiler.host,
+          known,
+          edges,
+          symbols,
+          exports,
+          diagnostics,
+        });
+      if (tracker) tracker.withOwner(path.join(root, file), parse);
+      else parse();
       references.push(...collectReferences(root, file, source, checker, known));
     }
   }

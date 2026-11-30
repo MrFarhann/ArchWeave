@@ -1,0 +1,39 @@
+{
+  "methodology": {
+    "description": "One synthetic temporary workspace; one cold session, five unchanged queries, one asset edit, one source edit, and a separate full analysis. Timings include verification and report cloning; no persistent cache or incremental implementation is assumed.",
+    "sourceFiles": 50,
+    "unrelatedDependencyPackages": 400,
+    "generatedFilesPerFramework": 400,
+    "unrelatedAssetBytes": 8388608
+  },
+  "environment": {
+    "node": "v22.18.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13400F"
+  },
+  "timingsMs": {
+    "cold": 199.07040000000006,
+    "unchangedQueries": [
+      57.38519999999994, 52.40960000000018, 57.31710000000021,
+      63.96250000000009, 50.827200000000175
+    ],
+    "unrelatedAssetEdit": 53.12850000000003,
+    "sourceEdit": 200.79199999999992,
+    "fullAnalysis": 44.62910000000011
+  },
+  "freshness": {
+    "cold": "freshly-analyzed",
+    "unchangedQueries": ["fresh", "fresh", "fresh", "fresh", "fresh"],
+    "unrelatedAssetEdit": "fresh",
+    "sourceEdit": "freshly-analyzed"
+  },
+  "fullReportEquivalent": true,
+  "memoryBytes": {
+    "rss": 108535808,
+    "heapTotal": 55820288,
+    "heapUsed": 43625760,
+    "external": 2285334,
+    "arrayBuffers": 37681
+  }
+}

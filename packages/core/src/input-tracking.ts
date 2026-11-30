@@ -11,12 +11,50 @@ import {
 import path from 'node:path';
 import { isSensitiveComponent } from './discovery/source-files.js';
 
+export interface AnalysisInput {
+  readonly path: string;
+  readonly kind: 'content' | 'probe';
+  readonly state: 'present' | 'missing';
+  readonly fingerprint: string | null;
+  readonly global: boolean;
+  readonly owners: readonly string[];
+}
+
+export interface AnalysisInputManifest {
+  readonly schemaVersion: 1;
+  readonly analysisGeneration: string;
+  /** Digest of the separately verified discovery traversal, not an inventory. */
+  readonly discoveryFingerprint: string;
+  readonly inputs: readonly AnalysisInput[];
+  readonly complete: false;
+  readonly limitations: readonly string[];
+}
+
+interface TrackedEntry {
+  content: boolean;
+  digest: string;
+  global: boolean;
+  owners: Set<string>;
+}
+
 /** Records compiler/config probes, including missing candidates. Contents never leave memory. */
 export class InputTracker {
-  readonly #entries = new Map<string, { content: boolean; digest: string }>();
+  readonly #entries = new Map<string, TrackedEntry>();
   #valid = true;
   #remainingBytes = 256 * 1024 * 1024;
+  #owner?: string;
   constructor(readonly root: string) {}
+
+  /** Associate synchronous resolution observations with their source file. */
+  withOwner<T>(owner: string, action: () => T): T {
+    const previous = this.#owner;
+    this.#owner = path.resolve(owner);
+    try {
+      return action();
+    } finally {
+      this.#owner = previous;
+    }
+  }
 
   private digest(file: string, content: boolean): string {
     const absolute = path.resolve(file);
@@ -116,16 +154,75 @@ export class InputTracker {
       this.#valid = false;
       return;
     }
+    if (existing) {
+      if (this.#owner) existing.owners.add(this.#owner);
+      else existing.global = true;
+    }
     // Preserve the first observation to detect changes during analysis.
     if (existing && (existing.content || !content)) return;
     try {
       const digest = this.digest(key, content);
       if (existing && this.digest(key, false) !== existing.digest)
         this.#valid = false;
-      this.#entries.set(key, { content, digest });
+      this.#entries.set(key, {
+        content,
+        digest,
+        global: existing?.global ?? !this.#owner,
+        owners: existing?.owners ?? new Set(this.#owner ? [this.#owner] : []),
+      });
     } catch {
       this.#valid = false;
     }
+  }
+
+  /** Called only after successful verification; excluded paths never leave the tracker. */
+  manifest(
+    analysisGeneration: string,
+    discoveryFingerprint: string,
+  ): AnalysisInputManifest {
+    const relative = (file: string): string | undefined => {
+      const rel = path.relative(this.root, file);
+      if (
+        rel === '..' ||
+        rel.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(rel) ||
+        rel.split(path.sep).some(isSensitiveComponent)
+      )
+        return undefined;
+      return rel.split(path.sep).join('/') || '.';
+    };
+    const inputs: AnalysisInput[] = [];
+    for (const [file, entry] of this.#entries) {
+      const name = relative(file);
+      if (name === undefined || entry.digest === 'excluded') continue;
+      const missing = entry.digest.startsWith('missing:');
+      inputs.push({
+        path: name,
+        kind: entry.content ? 'content' : 'probe',
+        state: missing ? 'missing' : 'present',
+        fingerprint: missing
+          ? null
+          : createHash('sha256').update(entry.digest).digest('hex'),
+        global: entry.global,
+        owners: [...entry.owners]
+          .map(relative)
+          .filter((owner): owner is string => owner !== undefined)
+          .sort(),
+      });
+    }
+    inputs.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    return {
+      schemaVersion: 1,
+      analysisGeneration,
+      discoveryFingerprint,
+      inputs,
+      complete: false,
+      limitations: [
+        'Discovery is represented by a fingerprint, not an input inventory',
+        'Workspace, adapter and custom rule dependencies are not fully inventoried',
+        'TypeScript semantic dependencies and ownership are incomplete',
+      ],
+    };
   }
 
   verify(): boolean {

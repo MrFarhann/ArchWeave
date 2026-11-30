@@ -16,7 +16,11 @@ import {
   type WorkspaceCheckReport,
 } from '../analysis-service.js';
 import { isSensitiveComponent } from '../discovery/source-files.js';
-import { InputTracker } from '../input-tracking.js';
+import { InputTracker, type AnalysisInputManifest } from '../input-tracking.js';
+export type {
+  AnalysisInput,
+  AnalysisInputManifest,
+} from '../input-tracking.js';
 
 export interface AnalysisSessionSnapshot {
   readonly report: WorkspaceCheckReport;
@@ -24,6 +28,8 @@ export interface AnalysisSessionSnapshot {
   readonly freshness: 'freshly-analyzed' | 'fresh' | 'not-verified';
   readonly analyzedAt: string;
   readonly complete: boolean;
+  /** Available only when this generation passed point-in-time verification. */
+  readonly inputManifest?: AnalysisInputManifest;
 }
 
 export interface AnalysisSessionOptions {
@@ -37,7 +43,17 @@ export interface AnalysisSessionOptions {
 function copySnapshot(
   snapshot: AnalysisSessionSnapshot,
 ): AnalysisSessionSnapshot {
-  return structuredClone(snapshot);
+  const copy = structuredClone(snapshot);
+  if (copy.inputManifest) {
+    for (const input of copy.inputManifest.inputs) {
+      Object.freeze(input.owners);
+      Object.freeze(input);
+    }
+    Object.freeze(copy.inputManifest.inputs);
+    Object.freeze(copy.inputManifest.limitations);
+    Object.freeze(copy.inputManifest);
+  }
+  return copy;
 }
 
 // These limits deliberately fail closed. Verification is not a source cache and
@@ -87,7 +103,10 @@ function fingerprint(root: string): string | undefined {
       );
       entriesSeen += entries.length;
       if (entriesSeen > MAX_ENTRIES) throw new Error('fingerprint entry limit');
-      hash.update(JSON.stringify(['entry-count', relative, entries.length]));
+      // Count every entry against the discovery safety limit, but only hash
+      // relevant entries below. An unrelated asset does not change discovery
+      // results unless the resource limit is exceeded, in which case this
+      // fingerprint fails closed instead of reusing the cached report.
       for (const entry of entries) {
         if (
           isSensitiveComponent(entry.name) ||
@@ -235,6 +254,16 @@ export class AnalysisSession {
           before !== undefined &&
           before === after &&
           tracker.verify();
+        const inventory =
+          verified && after ? tracker.manifest('', after) : undefined;
+        const inputManifest = inventory
+          ? {
+              ...inventory,
+              analysisGeneration: createHash('sha256')
+                .update(JSON.stringify({ report, inventory }))
+                .digest('hex'),
+            }
+          : undefined;
         const snapshot: AnalysisSessionSnapshot = {
           report,
           analyzedAt: new Date().toISOString(),
@@ -242,6 +271,7 @@ export class AnalysisSession {
           complete: !report.analysis.diagnostics.some(
             (diagnostic) => diagnostic.category === 'incomplete',
           ),
+          ...(inputManifest ? { inputManifest } : {}),
         };
         this.#snapshot = snapshot;
         this.#fingerprint = verified ? after : undefined;

@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -35,6 +41,49 @@ describe('session input verification', () => {
         writeFileSync(path.join(root, file), 'changed');
         expect((await session.getSnapshot()).freshness).toBe('fresh');
       }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores asset and excluded generated file creation, renaming, and deletion', async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'archweave-unrelated-'));
+    try {
+      writeFileSync(path.join(root, 'index.ts'), 'export const value = 1;');
+      mkdirSync(path.join(root, 'assets'));
+      const session = new AnalysisSession(root);
+      expect((await session.getSnapshot()).freshness).toBe('freshly-analyzed');
+
+      const asset = path.join(root, 'assets', 'image.png');
+      const renamed = path.join(root, 'assets', 'renamed.png');
+      writeFileSync(asset, 'one');
+      expect((await session.getSnapshot()).freshness).toBe('fresh');
+      writeFileSync(asset, 'two');
+      expect((await session.getSnapshot()).freshness).toBe('fresh');
+      renameSync(asset, renamed);
+      expect((await session.getSnapshot()).freshness).toBe('fresh');
+      rmSync(renamed);
+      expect((await session.getSnapshot()).freshness).toBe('fresh');
+
+      const generated = path.join(root, '.next');
+      mkdirSync(generated);
+      writeFileSync(
+        path.join(generated, 'generated.ts'),
+        'export const x = 1;',
+      );
+      expect((await session.getSnapshot()).freshness).toBe('fresh');
+      renameSync(
+        path.join(generated, 'generated.ts'),
+        path.join(generated, 'other.ts'),
+      );
+      expect((await session.getSnapshot()).freshness).toBe('fresh');
+      rmSync(generated, { recursive: true });
+      expect((await session.getSnapshot()).freshness).toBe('fresh');
+
+      writeFileSync(path.join(root, 'new.ts'), 'export const added = true;');
+      const changed = await session.getSnapshot();
+      expect(changed.freshness).toBe('freshly-analyzed');
+      expect(changed.report).toEqual(await checkWorkspace(root));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -4,6 +4,8 @@ The CLI calls shared `@archweave/core` services without duplicating analysis log
 
 Index, cache, snapshot, drift, and watch commands are not yet available. Existing commands do not use a persistent cache or incremental reanalysis.
 
+The core session's partial verified input manifest and internal paginated snapshot storage do not change the available CLI commands; snapshot capture is not yet bound to a verified generation.
+
 ## Commands
 
 | Command | Behavior |

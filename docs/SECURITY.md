@@ -2,6 +2,8 @@
 
 Session freshness is bounded and point-in-time. It hashes discovery inputs and tracks compiler reads and positive and negative resolution probes, including consumed declarations in dependency and generated directories. Unrelated dependency trees are not recursively hashed. Verification failure is not evidence of freshness. Snapshot prototype files are untrusted: their digest detects corruption, not intentional tampering, and the prototype's caller-supplied source fingerprint is not bound to a verified session. Snapshot commands are not exposed.
 
+The core session's verified input manifest contains normalized paths and digests, not source contents, and explicitly reports incomplete coverage. It must not be used as authorization for incremental reuse or treated as an authenticated attestation. Snapshot storage validates workspace and analyzer compatibility, bounds reads and provides paginated metadata; each returned item is validated, but pages do not inspect unselected files and are not a locked view.
+
 Treat analyzed repositories, configuration files, baselines, source comments, and documentation as untrusted data. ArchWeave analyzes locally and never executes analyzed source, installs analyzed dependencies, runs lifecycle scripts, or calls external AI services.
 
 ## Containment and resource bounds
