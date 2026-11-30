@@ -1,3 +1,5 @@
+import path from 'node:path';
+import type { InputTracker } from './input-tracking.js';
 import { analyzeProject, findCycles, type AnalysisResult } from './analyzer.js';
 import type { ProjectAnalysis } from './analysis-types.js';
 import {
@@ -247,11 +249,16 @@ export interface WorkspaceCheckReport {
 export async function checkWorkspace(
   root: string,
   options: CheckWorkspaceOptions = {},
+  tracker?: InputTracker,
 ): Promise<WorkspaceCheckReport> {
   const adapterRegistry =
     options.adapterRegistry ?? new FrameworkAdapterRegistry();
   const ruleRegistry =
     options.ruleRegistry ?? createDefaultRuleRegistry(adapterRegistry);
+  tracker?.observe(
+    path.resolve(root, options.configFile ?? 'archweave.config.json'),
+    true,
+  );
   const config = await readProjectConfig(root, {
     ...(options.configFile ? { configFile: options.configFile } : {}),
     ruleRegistry,
@@ -270,6 +277,7 @@ export async function checkWorkspace(
     config?.include || config?.exclude
       ? { include: config.include, exclude: config.exclude }
       : undefined,
+    tracker,
   );
   const analysis = buildProjectAnalysisFromWorkspace(
     workspace,
@@ -299,6 +307,7 @@ export async function checkWorkspace(
   if (options.useBaseline || options.baselineFile) {
     const targetBaselinePath =
       options.baselineFile ?? config?.baseline ?? DEFAULT_BASELINE_FILE;
+    tracker?.observe(path.resolve(workspace.root, targetBaselinePath), true);
     const loaded = await readBaseline(workspace.root, targetBaselinePath);
     if (!loaded) {
       throw new Error(

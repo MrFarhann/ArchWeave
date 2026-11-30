@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import type { InputTracker } from '../input-tracking.js';
 import type {
   AnalysisDiagnostic,
   SemanticModuleResolver,
@@ -17,6 +18,7 @@ export function createCompilerContext(
   diagnostics: AnalysisDiagnostic[],
   knownFiles: readonly string[],
   resolveSemanticModule?: SemanticModuleResolver,
+  tracker?: InputTracker,
 ) {
   const knownSet = new Set(knownFiles);
   const allowedCache = new Map<string, string | null>();
@@ -73,6 +75,7 @@ export function createCompilerContext(
   };
   const fileExists = (file: string): boolean => {
     const absolute = path.resolve(file);
+    tracker?.observe(absolute);
     const cached = fileExistsCache.get(absolute);
     if (cached !== undefined) return cached;
     const result = allowed(absolute) && ts.sys.fileExists(absolute);
@@ -81,6 +84,7 @@ export function createCompilerContext(
   };
   const readFile = (file: string): string | undefined => {
     const absolute = path.resolve(file);
+    tracker?.observe(absolute, true);
     if (fileTextCache.has(absolute)) return fileTextCache.get(absolute);
     const actual = resolveAllowed(absolute);
     if (!actual) {
@@ -110,6 +114,7 @@ export function createCompilerContext(
   };
   const directoryExists = (directory: string): boolean => {
     const absolute = path.resolve(directory);
+    tracker?.observe(absolute);
     const cached = directoryExistsCache.get(absolute);
     if (cached !== undefined) return cached;
     const actual = resolveAllowed(absolute);

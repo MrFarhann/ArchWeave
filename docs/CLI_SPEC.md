@@ -2,6 +2,8 @@
 
 The CLI calls shared `@archweave/core` services without duplicating analysis logic. After `pnpm build`, invoke `node packages/cli/dist/index.js <command>` or `--help`.
 
+Index, cache, snapshot, drift, and watch commands are not yet available. Existing commands do not use a persistent cache or incremental reanalysis.
+
 ## Commands
 
 | Command | Behavior |

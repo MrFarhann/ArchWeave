@@ -63,6 +63,7 @@ const sections: DependencySection[] = [
 ];
 const ignoredDirectories = new Set([
   'node_modules',
+  '.archweave',
   '.git',
   '.hg',
   '.svn',

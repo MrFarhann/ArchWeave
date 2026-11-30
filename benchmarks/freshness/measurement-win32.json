@@ -1,0 +1,41 @@
+{
+  "command": "pnpm build && node benchmarks/freshness/run.mjs",
+  "date": "2026-11-30",
+  "methodology": {
+    "description": "One synthetic temporary workspace; one cold session, five unchanged queries, one asset edit, one source edit, and a separate full analysis. Timings include verification and report cloning; no persistent cache or incremental implementation is assumed.",
+    "sourceFiles": 50,
+    "unrelatedDependencyPackages": 400,
+    "generatedFilesPerFramework": 400,
+    "unrelatedAssetBytes": 8388608
+  },
+  "environment": {
+    "node": "v22.18.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13400F"
+  },
+  "timingsMs": {
+    "cold": 203.9466,
+    "unchangedQueries": [
+      54.02579999999989, 58.68489999999997, 52.70980000000009,
+      56.081500000000005, 60.38519999999994
+    ],
+    "unrelatedAssetEdit": 60.24940000000015,
+    "sourceEdit": 204.52419999999984,
+    "fullAnalysis": 44.2016000000001
+  },
+  "freshness": {
+    "cold": "freshly-analyzed",
+    "unchangedQueries": ["fresh", "fresh", "fresh", "fresh", "fresh"],
+    "unrelatedAssetEdit": "fresh",
+    "sourceEdit": "freshly-analyzed"
+  },
+  "fullReportEquivalent": true,
+  "memoryBytes": {
+    "rss": 107368448,
+    "heapTotal": 55820288,
+    "heapUsed": 43020456,
+    "external": 2285682,
+    "arrayBuffers": 38029
+  }
+}

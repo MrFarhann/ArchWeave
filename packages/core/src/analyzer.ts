@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { InputTracker } from './input-tracking.js';
 import type {
   AnalysisDiagnostic,
   AnalysisEdge,
@@ -32,6 +33,7 @@ export function analyzeProject(
   projectRoot: string,
   resolveSemanticModule?: SemanticModuleResolver,
   discoveryOptions?: DiscoveryOptions,
+  tracker?: InputTracker,
 ): AnalysisResult {
   const diagnostics: AnalysisDiagnostic[] = [];
   const { root, files, candidateFiles } = discoverSourceFiles(
@@ -49,6 +51,7 @@ export function analyzeProject(
     diagnostics,
     files,
     resolveSemanticModule,
+    tracker,
   );
   const groups = new Map<
     string,

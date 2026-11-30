@@ -16,6 +16,7 @@ import {
   type WorkspaceCheckReport,
 } from '../analysis-service.js';
 import { isSensitiveComponent } from '../discovery/source-files.js';
+import { InputTracker } from '../input-tracking.js';
 
 export interface AnalysisSessionSnapshot {
   readonly report: WorkspaceCheckReport;
@@ -44,15 +45,33 @@ function copySnapshot(
 const MAX_ENTRIES = 100_000;
 const MAX_DEPTH = 64;
 const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
-const ignored = new Set(['.git', '.hg', '.svn']);
+const ignored = new Set([
+  '.git',
+  '.hg',
+  '.svn',
+  '.archweave',
+  'node_modules',
+  'dist',
+  'build',
+  'coverage',
+  '.next',
+  '.nuxt',
+]);
+const relevant = /\.(?:[cm]?[jt]sx?|vue)$/i;
+const relevantNames = new Set([
+  '.gitignore',
+  'package.json',
+  'pnpm-workspace.yaml',
+  'tsconfig.json',
+  'tsconfig.build.json',
+  'jsconfig.json',
+  'angular.json',
+  'nest-cli.json',
+  'archweave.config.json',
+]);
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
-/**
- * Digest a conservative superset of inputs. Directory entries are included even
- * when their files are not read, so additions, deletions and renames invalidate.
- * Contained symlink targets must also be covered by the walk; external targets
- * are excluded by the compiler's containment checks.
- */
+/** Digest source-discovery inputs. Compiler probes are tracked separately. */
 function fingerprint(root: string): string | undefined {
   const hash = createHash('sha256');
   let entriesSeen = 0;
@@ -61,42 +80,34 @@ function fingerprint(root: string): string | undefined {
     function visit(directory: string, relative: string, depth: number): void {
       if (depth > MAX_DEPTH) throw new Error('fingerprint depth limit');
       const before = lstatSync(directory);
+      if (!before.isDirectory() || before.isSymbolicLink())
+        throw new Error('discovery directory changed');
       const entries = readdirSync(directory, { withFileTypes: true }).sort(
         (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
       );
+      entriesSeen += entries.length;
+      if (entriesSeen > MAX_ENTRIES) throw new Error('fingerprint entry limit');
+      hash.update(JSON.stringify(['entry-count', relative, entries.length]));
       for (const entry of entries) {
-        if (++entriesSeen > MAX_ENTRIES)
-          throw new Error('fingerprint entry limit');
-        if (isSensitiveComponent(entry.name) || ignored.has(entry.name))
+        if (
+          isSensitiveComponent(entry.name) ||
+          ignored.has(entry.name) ||
+          entry.isSymbolicLink()
+        )
+          continue;
+        if (
+          !entry.isDirectory() &&
+          !(
+            entry.isFile() &&
+            (relevant.test(entry.name) || relevantNames.has(entry.name))
+          )
+        )
           continue;
         const rel = relative ? `${relative}/${entry.name}` : entry.name;
         const absolute = path.join(directory, entry.name);
         const info = lstatSync(absolute);
-        if (info.isSymbolicLink()) {
-          let target: string;
-          try {
-            target = realpathSync.native(absolute);
-          } catch {
-            // A broken or inaccessible link might become readable later.
-            throw new Error('symlink cannot be verified');
-          }
-          const targetRel = path.relative(root, target);
-          hash.update(JSON.stringify([rel, 'link', targetRel]));
-          if (
-            targetRel === '..' ||
-            targetRel.startsWith(`..${path.sep}`) ||
-            path.isAbsolute(targetRel)
-          )
-            continue;
-          if (
-            targetRel
-              .split(path.sep)
-              .some((part) => ignored.has(part) || isSensitiveComponent(part))
-          ) {
-            throw new Error('symlink points to excluded input');
-          }
-          continue;
-        }
+        if (info.isSymbolicLink())
+          throw new Error('entry changed during verification');
         hash.update(
           JSON.stringify([
             rel,
@@ -106,8 +117,6 @@ function fingerprint(root: string): string | undefined {
         if (info.isDirectory()) {
           visit(absolute, rel, depth + 1);
         } else if (info.isFile()) {
-          // Any filename may be supplied as an explicit config, baseline or
-          // TypeScript extends target. Do not guess from its extension.
           const oversized = info.size > MAX_FILE_BYTES;
           // Discovery and the compiler limit inputs to 2 MiB, workspace
           // manifests/configs to 2 MiB, project config to 64 KiB and baselines
@@ -197,6 +206,7 @@ export class AnalysisSession {
   readonly #registriesAreStable: boolean;
   #snapshot?: AnalysisSessionSnapshot;
   #fingerprint?: string;
+  #tracker?: InputTracker;
   #inFlight?: Promise<AnalysisSessionSnapshot>;
 
   constructor(
@@ -215,12 +225,16 @@ export class AnalysisSession {
   refresh(): Promise<AnalysisSessionSnapshot> {
     if (this.#inFlight) return this.#inFlight.then(copySnapshot);
     const before = fingerprint(this.root);
+    const tracker = new InputTracker(this.root);
     const work = (async () => {
       try {
-        const report = await checkWorkspace(this.root, this.#options);
+        const report = await checkWorkspace(this.root, this.#options, tracker);
         const after = fingerprint(this.root);
         const verified =
-          this.#registriesAreStable && before !== undefined && before === after;
+          this.#registriesAreStable &&
+          before !== undefined &&
+          before === after &&
+          tracker.verify();
         const snapshot: AnalysisSessionSnapshot = {
           report,
           analyzedAt: new Date().toISOString(),
@@ -231,10 +245,12 @@ export class AnalysisSession {
         };
         this.#snapshot = snapshot;
         this.#fingerprint = verified ? after : undefined;
+        this.#tracker = verified ? tracker : undefined;
         return snapshot;
       } catch (error) {
         this.#snapshot = undefined;
         this.#fingerprint = undefined;
+        this.#tracker = undefined;
         throw error;
       }
     })();
@@ -251,7 +267,11 @@ export class AnalysisSession {
     if (this.#inFlight) return this.#inFlight.then(copySnapshot);
     if (this.#snapshot && this.#fingerprint) {
       const current = fingerprint(this.root);
-      if (current !== undefined && current === this.#fingerprint) {
+      if (
+        current !== undefined &&
+        current === this.#fingerprint &&
+        this.#tracker?.verify()
+      ) {
         return copySnapshot({ ...this.#snapshot, freshness: 'fresh' });
       }
     }
