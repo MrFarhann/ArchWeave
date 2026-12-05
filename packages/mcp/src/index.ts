@@ -10,6 +10,7 @@ import {
   isSensitiveComponent,
   buildContext,
   findSimilarModules,
+  inspectPersistentCacheStatus,
   suggestFileLocations,
   validateModifiedWorkspace,
   createDefaultRuleRegistry,
@@ -113,7 +114,8 @@ function output(
   snapshot: Pick<
     AnalysisSessionSnapshot,
     'freshness' | 'analyzedAt' | 'complete' | 'execution'
-  >,
+  > &
+    Partial<Pick<AnalysisSessionSnapshot, 'persistentCache'>>,
   data: Record<string, unknown>,
 ) {
   const state = { redacted: false };
@@ -125,6 +127,7 @@ function output(
       analyzedAt: snapshot.analyzedAt,
       complete: snapshot.complete,
       execution: snapshot.execution,
+      ...(snapshot.persistentCache ? { cache: snapshot.persistentCache } : {}),
       sensitivePathsRedacted: state.redacted,
       limitations,
     },
@@ -883,6 +886,129 @@ export function createMcpServer(root: string): McpServer {
           : null,
         redactedChanges: result.redactedChanges,
         limitations: result.limitations,
+      });
+    },
+  );
+  const inspectCache = async () => {
+    const status = await inspectPersistentCacheStatus(root, {
+      adapterRegistry: adapters,
+      ruleRegistry: rules,
+    }).catch(() => {
+      throw new Error(
+        'Could not inspect index or cache status. Verify workspace configuration locally.',
+      );
+    });
+    const persistentCache = {
+      enabled: true,
+      hit: status.hit,
+      status: status.status,
+      compatible: status.compatible,
+      cacheSizeBytes: status.cacheSizeBytes,
+      analysisGeneration: status.analysisGeneration,
+      reusedRecords: status.reusedRecords,
+      invalidatedRecords: status.invalidatedRecords,
+      recomputedRecords: status.recomputedRecords,
+      reusedInputCount: status.reusedInputCount,
+      invalidatedInputCount: status.invalidatedInputCount,
+      recomputedInputCount: status.recomputedInputCount,
+      fallbackReasons: status.fallbackReasons,
+      analysisMode: status.analysisMode,
+      trustModel: status.trustModel,
+    };
+    const header: Pick<
+      AnalysisSessionSnapshot,
+      'freshness' | 'analyzedAt' | 'complete' | 'execution' | 'persistentCache'
+    > = {
+      freshness: status.status === 'hit' ? 'fresh' : 'not-verified',
+      analyzedAt: status.analyzedAt ?? new Date(0).toISOString(),
+      complete: status.complete ?? false,
+      execution: {
+        analysisMode: status.analysisMode,
+        totalFiles: status.metrics?.files ?? 0,
+        reusedFiles: 0,
+        reparsedFiles: 0,
+        reanalyzedFiles: 0,
+        programReuseAttempts: 0,
+        invalidatedFiles: status.invalidatedInputCount,
+        fallbackReasons: status.fallbackReasons,
+        analysisGeneration: status.analysisGeneration,
+      },
+      persistentCache,
+    };
+    return { status, header };
+  };
+
+  server.registerTool(
+    'get_index_status',
+    {
+      description:
+        'Inspect persistent workspace index freshness, compatibility, reused/invalidated record categories, and trust model without mutating files.',
+      inputSchema: empty,
+      annotations: annotation,
+    },
+    async () => {
+      const { status, header } = await inspectCache();
+      return output(header, {
+        index: {
+          exists: status.exists,
+          valid: status.valid,
+          status: status.status,
+          hit: status.hit,
+          compatible: status.compatible,
+          cacheSizeBytes: status.cacheSizeBytes,
+          analysisGeneration: status.analysisGeneration,
+          analyzedAt: status.analyzedAt,
+          complete: status.complete,
+          metrics: status.metrics,
+          reusedRecords: status.reusedRecords,
+          invalidatedRecords: status.invalidatedRecords,
+          recomputedRecords: status.recomputedRecords,
+          reusedInputCount: status.reusedInputCount,
+          invalidatedInputCount: status.invalidatedInputCount,
+          recomputedInputCount: status.recomputedInputCount,
+          fallbackReasons: status.fallbackReasons,
+          analysisMode: status.analysisMode,
+          trustModel: status.trustModel,
+        },
+      });
+    },
+  );
+  server.registerTool(
+    'get_cache_status',
+    {
+      description:
+        'Inspect persistent cache directory metadata, versions, size bounds, retained generations, and trust model without mutating or deleting cache files.',
+      inputSchema: empty,
+      annotations: annotation,
+    },
+    async () => {
+      const { status, header } = await inspectCache();
+      return output(header, {
+        cache: {
+          cacheDirectory: '.archweave/cache',
+          exists: status.exists,
+          valid: status.valid,
+          status: status.status,
+          hit: status.hit,
+          compatible: status.compatible,
+          cacheSchemaVersion: status.cacheSchemaVersion,
+          analyzerVersion: status.analyzerVersion,
+          typescriptVersion: status.typescriptVersion,
+          graphSchemaVersion: status.graphSchemaVersion,
+          configFile: status.configFile,
+          configDigest: status.configDigest,
+          cacheSizeBytes: status.cacheSizeBytes,
+          generationCount: status.generationCount,
+          latestGenerationId: status.latestGenerationId,
+          generations: bounded(status.generations, 20),
+          limits: status.limits,
+          reusedRecords: status.reusedRecords,
+          invalidatedRecords: status.invalidatedRecords,
+          recomputedRecords: status.recomputedRecords,
+          fallbackReasons: status.fallbackReasons,
+          trustModel: status.trustModel,
+          internalWritesDocumented: status.internalWritesDocumented,
+        },
       });
     },
   );

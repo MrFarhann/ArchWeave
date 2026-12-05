@@ -1,28 +1,44 @@
 import { createHash } from 'node:crypto';
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readSync,
-  readdirSync,
-  realpathSync,
-} from 'node:fs';
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import {
   checkWorkspace,
+  type CheckWorkspaceHints,
   type CheckWorkspaceOptions,
   type WorkspaceCheckReport,
 } from '../analysis-service.js';
-import { isSensitiveComponent } from '../discovery/source-files.js';
-import { InputTracker, type AnalysisInputManifest } from '../input-tracking.js';
+import {
+  buildCacheGenerationPayload,
+  buildPersistentCacheReport,
+  fingerprintWorkspace,
+  loadPersistentCache,
+  publishPersistentCache,
+  stripTransientFingerprintTexts,
+  UnsafeCachePathError,
+  verifyAndPlanCacheReuse,
+  type DiscoveryFingerprint,
+  type PersistentCacheReport,
+  type VerifiedCachePlan,
+} from '../cache/index.js';
+import {
+  computeConfigDigest,
+  CONFIG_FILE,
+  readProjectConfig,
+  type ProjectConfig,
+} from '../config/index.js';
+import {
+  computeAdapterCompatibility,
+  type PersistentCacheStatus,
+} from '../cache/types.js';
 import { planInvalidation } from '../indexing/index.js';
-import type { TimingCollector } from '../performance.js';
+import { InputTracker, type AnalysisInputManifest } from '../input-tracking.js';
 import {
   CompilerSourceCache,
   isSafeModuleText,
 } from '../parser/source-cache.js';
+import type { TimingCollector } from '../performance.js';
+import { createDefaultRuleRegistry } from '../rules/index.js';
+
 export type {
   AnalysisInput,
   AnalysisInputManifest,
@@ -37,6 +53,7 @@ export interface AnalysisSessionSnapshot {
   /** Available only when this generation passed point-in-time verification. */
   readonly inputManifest?: AnalysisInputManifest;
   readonly execution: AnalysisExecution;
+  readonly persistentCache: PersistentCacheReport;
 }
 
 /** Bounded summary that contains no references to cached report objects. */
@@ -45,6 +62,7 @@ export interface AnalysisSessionOverview {
   readonly analyzedAt: string;
   readonly complete: boolean;
   readonly execution: AnalysisExecution;
+  readonly persistentCache: PersistentCacheReport;
   readonly root: string;
   readonly files: number;
   readonly symbols: number;
@@ -71,6 +89,13 @@ export interface AnalysisExecution {
 export interface AnalysisSessionOptions {
   /** Caller attests that supplied registries, their callbacks, and their inputs are stable for the lifetime of this session. */
   readonly registriesAreStable?: boolean;
+  /** Enable persistent cache load and publication under .archweave/cache (default: true when verified). */
+  readonly persistentCache?: boolean;
+}
+
+export interface SessionRefreshOptions {
+  /** Bypass prior persistent cache reuse and rebuild fresh cache records. */
+  readonly forceFullRebuild?: boolean;
 }
 
 // Reports are mutable public data. Never hand out the private cached object:
@@ -97,206 +122,24 @@ function copySnapshot(
   return copy;
 }
 
-// These limits deliberately fail closed. Verification is not a source cache and
-// retains only a digest; it never stores file contents.
-const MAX_ENTRIES = 100_000;
-const MAX_DEPTH = 64;
-const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
-const ignored = new Set([
-  '.git',
-  '.hg',
-  '.svn',
-  '.archweave',
-  'node_modules',
-  'dist',
-  'build',
-  'coverage',
-  '.next',
-  '.nuxt',
-]);
-const relevant = /\.(?:[cm]?[jt]sx?|vue)$/i;
-const relevantNames = new Set([
-  '.gitignore',
-  'package.json',
-  'pnpm-workspace.yaml',
-  'tsconfig.json',
-  'tsconfig.build.json',
-  'jsconfig.json',
-  'angular.json',
-  'nest-cli.json',
-  'archweave.config.json',
-]);
-const MAX_FILE_BYTES = 4 * 1024 * 1024;
-
-/** Digest source-discovery inputs. Compiler probes are tracked separately. */
-interface DiscoveryFingerprint {
-  digest: string;
-  entries: Map<string, string>;
-  changedText: Map<string, string>;
+function copyPersistentCacheReport(
+  cache: PersistentCacheReport,
+): PersistentCacheReport {
+  return {
+    ...cache,
+    reusedRecords: [...cache.reusedRecords],
+    invalidatedRecords: [...cache.invalidatedRecords],
+    recomputedRecords: [...cache.recomputedRecords],
+    fallbackReasons: [...cache.fallbackReasons],
+  };
 }
 
-function fingerprint(
-  root: string,
-  previous?: DiscoveryFingerprint,
-): DiscoveryFingerprint | undefined {
-  const hash = createHash('sha256');
-  const inventory = new Map<string, string>();
-  const changedText = new Map<string, string>();
-  let entriesSeen = 0;
-  let totalBytes = 0;
-  try {
-    function visit(directory: string, relative: string, depth: number): void {
-      if (depth > MAX_DEPTH) throw new Error('fingerprint depth limit');
-      const before = lstatSync(directory);
-      if (!before.isDirectory() || before.isSymbolicLink())
-        throw new Error('discovery directory changed');
-      const entries = readdirSync(directory, { withFileTypes: true }).sort(
-        (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-      );
-      entriesSeen += entries.length;
-      if (entriesSeen > MAX_ENTRIES) throw new Error('fingerprint entry limit');
-      // Count every entry against the discovery safety limit, but only hash
-      // relevant entries below. An unrelated asset does not change discovery
-      // results unless the resource limit is exceeded, in which case this
-      // fingerprint fails closed instead of reusing the cached report.
-      for (const entry of entries) {
-        if (
-          isSensitiveComponent(entry.name) ||
-          ignored.has(entry.name) ||
-          entry.isSymbolicLink()
-        )
-          continue;
-        if (
-          !entry.isDirectory() &&
-          !(
-            entry.isFile() &&
-            (relevant.test(entry.name) || relevantNames.has(entry.name))
-          )
-        )
-          continue;
-        const rel = relative ? `${relative}/${entry.name}` : entry.name;
-        const absolute = path.join(directory, entry.name);
-        const info = lstatSync(absolute);
-        if (info.isSymbolicLink())
-          throw new Error('entry changed during verification');
-        hash.update(
-          JSON.stringify([
-            rel,
-            info.isDirectory() ? 'd' : info.isFile() ? 'f' : 'other',
-          ]),
-        );
-        if (info.isDirectory()) {
-          inventory.set(rel, 'directory');
-          visit(absolute, rel, depth + 1);
-        } else if (info.isFile()) {
-          const oversized = info.size > MAX_FILE_BYTES;
-          // Discovery and the compiler limit inputs to 2 MiB, workspace
-          // manifests/configs to 2 MiB, project config to 64 KiB and baselines
-          // to 4 MiB. Oversized contents cannot affect those readers; track
-          // identity/metadata so shrinking into the readable range invalidates.
-          // This bound must be revisited if any analysis reader's limit grows.
-          totalBytes += oversized ? 0 : info.size;
-          if (totalBytes > MAX_TOTAL_BYTES)
-            throw new Error('fingerprint byte limit');
-          const fd = openSync(
-            absolute,
-            constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
-          );
-          let contents: Buffer;
-          try {
-            const opened = fstatSync(fd);
-            if (
-              !opened.isFile() ||
-              opened.size !== info.size ||
-              opened.ino !== info.ino ||
-              opened.dev !== info.dev
-            )
-              throw new Error('file replaced during verification');
-            if (oversized) {
-              contents = Buffer.alloc(0);
-            } else {
-              const buffer = Buffer.alloc(info.size + 1);
-              let read = 0;
-              while (read < buffer.length) {
-                const count = readSync(
-                  fd,
-                  buffer,
-                  read,
-                  buffer.length - read,
-                  null,
-                );
-                if (!count) break;
-                read += count;
-              }
-              contents = buffer.subarray(0, read);
-            }
-            const after = fstatSync(fd);
-            if (
-              info.size !== after.size ||
-              info.mtimeMs !== after.mtimeMs ||
-              info.ctimeMs !== after.ctimeMs ||
-              (!oversized && contents.length !== info.size)
-            ) {
-              throw new Error('file changed during verification');
-            }
-          } finally {
-            closeSync(fd);
-          }
-          hash.update(
-            JSON.stringify([
-              info.size,
-              info.mtimeMs,
-              info.ctimeMs,
-              info.dev,
-              info.ino,
-              oversized,
-            ]),
-          );
-          hash.update(contents);
-          const fileDigest = createHash('sha256')
-            .update(
-              JSON.stringify([
-                info.size,
-                info.mtimeMs,
-                info.ctimeMs,
-                info.dev,
-                info.ino,
-                oversized,
-              ]),
-            )
-            .update(contents)
-            .digest('hex');
-          inventory.set(rel, fileDigest);
-          if (
-            previous &&
-            previous.entries.get(rel) !== fileDigest &&
-            relevant.test(rel) &&
-            !oversized
-          )
-            changedText.set(rel, contents.toString('utf8'));
-        }
-      }
-      const after = lstatSync(directory);
-      if (
-        !after.isDirectory() ||
-        before.mtimeMs !== after.mtimeMs ||
-        before.ctimeMs !== after.ctimeMs
-      ) {
-        throw new Error('directory changed during verification');
-      }
-    }
-    visit(root, '', 0);
-    return { digest: hash.digest('hex'), entries: inventory, changedText };
-  } catch {
-    return undefined;
-  }
-}
-
-/** A caller-owned, read-only workspace session; refresh is a full scan. */
+/** A caller-owned, read-only workspace session backed by verified in-memory and persistent cache. */
 export class AnalysisSession {
   readonly root: string;
   readonly #options: CheckWorkspaceOptions;
   readonly #registriesAreStable: boolean;
+  readonly #persistentCacheEnabled: boolean;
   #snapshot?: AnalysisSessionSnapshot;
   #fingerprint?: DiscoveryFingerprint;
   #sourceCache?: CompilerSourceCache;
@@ -313,32 +156,40 @@ export class AnalysisSession {
     this.#registriesAreStable =
       (!options.adapterRegistry && !options.ruleRegistry) ||
       sessionOptions.registriesAreStable === true;
+    this.#persistentCacheEnabled =
+      this.#registriesAreStable && sessionOptions.persistentCache !== false;
   }
 
   /** Refresh changed inputs; concurrent callers share one generation. */
-  refresh(): Promise<AnalysisSessionSnapshot> {
-    return this.refreshWithFingerprint().then((snapshot) =>
-      copySnapshot(snapshot, this.#options.timings),
-    );
+  refresh(
+    options: SessionRefreshOptions = {},
+  ): Promise<AnalysisSessionSnapshot> {
+    return this.refreshWithFingerprint(
+      undefined,
+      options.forceFullRebuild === true,
+    ).then((snapshot) => copySnapshot(snapshot, this.#options.timings));
   }
 
   private refreshWithFingerprint(
     sampled?: DiscoveryFingerprint,
+    forceFullRebuild = false,
   ): Promise<AnalysisSessionSnapshot> {
     const timings = this.#options.timings;
     if (this.#inFlight) return this.#inFlight;
-    const sample = () => fingerprint(this.root, this.#fingerprint);
+    const sample = () =>
+      fingerprintWorkspace(this.root, this.#fingerprint, {
+        retainTexts: true,
+      });
     const before =
       sampled ??
       (timings ? timings.measure('discoveryFingerprint', sample) : sample());
     const tracker = new InputTracker(this.root);
-    // The bracketed discovery fingerprints cover all discovery candidates.
-    // The tracker separately records compiler/config reads and probes; eagerly
-    // reading every discovery file here duplicated that work without adding a
-    // verification boundary. Discovery entries still participate in planning.
-    const previous = this.#snapshot;
-    const previousFingerprint = this.#fingerprint;
-    const resample = () => this.#tracker?.resample();
+    const previous = forceFullRebuild ? undefined : this.#snapshot;
+    const previousFingerprint = forceFullRebuild
+      ? undefined
+      : this.#fingerprint;
+    const resample = () =>
+      forceFullRebuild ? undefined : this.#tracker?.resample();
     const observed = timings
       ? timings.measure('inputResampling', resample)
       : resample();
@@ -383,9 +234,6 @@ export class AnalysisSession {
           input.owners.map((owner) => ({ from: owner, to: input.path })),
         ),
       ];
-      // This inventory is used only to decide whether parsed syntax can be reused.
-      // It does not assert completeness of semantic dependencies: every checker,
-      // reference, graph and rule is recomputed for the current generation.
       plan = planInvalidation({
         previous: combine(previousFingerprint, previous.inputManifest),
         current: combine(before, currentManifest),
@@ -416,23 +264,111 @@ export class AnalysisSession {
       );
     }
     const incremental =
-      !!plan && fallbackReasons.length === 0 && !!this.#sourceCache;
+      !!plan &&
+      fallbackReasons.length === 0 &&
+      !!this.#sourceCache &&
+      !forceFullRebuild;
     const sourceCache = new CompilerSourceCache(
       incremental ? this.#sourceCache : undefined,
     );
+
     const work = (async () => {
+      let after: DiscoveryFingerprint | undefined;
       try {
+        const ruleRegistry =
+          this.#options.ruleRegistry ??
+          createDefaultRuleRegistry(this.#options.adapterRegistry);
+        const configFile = (this.#options.configFile ?? CONFIG_FILE)
+          .trim()
+          .replaceAll('\\', '/');
+        const config = await readProjectConfig(this.root, {
+          ...(this.#options.configFile
+            ? { configFile: this.#options.configFile }
+            : {}),
+          ruleRegistry,
+        });
+        const effectiveConfig: ProjectConfig = this.#options.preset
+          ? {
+              ...(config ?? { schemaVersion: 1 }),
+              architecture: {
+                ...(config?.architecture ?? {}),
+                preset: this.#options.preset,
+              },
+            }
+          : (config ?? { schemaVersion: 1 });
+        const configDigest = computeConfigDigest(effectiveConfig);
+        const adapterCompatibility = computeAdapterCompatibility(
+          this.#options.adapterRegistry,
+          ruleRegistry,
+        );
+
+        let cachePlan: VerifiedCachePlan | undefined;
+        let cacheSizeBytes = 0;
+        const extraCacheFallbackReasons: string[] = [];
+        let overrideStatus: PersistentCacheStatus | undefined;
+
+        if (this.#persistentCacheEnabled && !previous && !forceFullRebuild) {
+          const loadCache = async () => {
+            const loaded = await loadPersistentCache(this.root, {
+              configFile,
+              configDigest,
+              adapterCompatibility,
+            });
+            return verifyAndPlanCacheReuse({
+              root: this.root,
+              loadResult: loaded,
+              snapshot: before,
+              config,
+            });
+          };
+          cachePlan = timings
+            ? await timings.measure('persistentCacheLoad', loadCache)
+            : await loadCache();
+          cacheSizeBytes = cachePlan.loadResult.cacheSizeBytes;
+          if (cachePlan.cacheStatus === 'unsafe') {
+            overrideStatus = 'unsafe';
+          }
+        } else if (forceFullRebuild) {
+          extraCacheFallbackReasons.push('Forced index rebuild');
+        }
+
+        const capturedGroups = new Map<string, readonly string[]>();
+        const hints: CheckWorkspaceHints = {
+          ...(cachePlan?.verifiedDiscovery
+            ? { verifiedDiscovery: cachePlan.verifiedDiscovery }
+            : {}),
+          ...(cachePlan?.verifiedWorkspace
+            ? { verifiedWorkspace: cachePlan.verifiedWorkspace }
+            : {}),
+          compilerContextHints: {
+            ...(before?.texts ? { preverifiedFiles: before.texts } : {}),
+            ...(cachePlan?.verifiedCompilerConfigs
+              ? { verifiedCompilerConfigs: cachePlan.verifiedCompilerConfigs }
+              : {}),
+          },
+          onCompilerGroups: (groups) => {
+            for (const [key, files] of groups) {
+              capturedGroups.set(key, files);
+            }
+          },
+        };
+
         const report = await checkWorkspace(
           this.root,
           this.#options,
           tracker,
           sourceCache,
+          hints,
         );
-        const after = timings
+
+        after = timings
           ? timings.measure('discoveryFingerprint', () =>
-              fingerprint(this.root),
+              fingerprintWorkspace(this.root, undefined, {
+                retainTexts: false,
+              }),
             )
-          : fingerprint(this.root);
+          : fingerprintWorkspace(this.root, undefined, { retainTexts: false });
+
         const verified =
           this.#registriesAreStable &&
           before !== undefined &&
@@ -478,10 +414,87 @@ export class AnalysisSession {
           fallbackReasons,
           analysisGeneration: inputManifest?.analysisGeneration ?? null,
         };
+
+        const analyzedAt = new Date().toISOString();
+        const generationAlreadyPublished =
+          cachePlan?.cacheStatus === 'hit' &&
+          cachePlan.loadResult.state === 'loaded' &&
+          inputManifest?.analysisGeneration ===
+            cachePlan.loadResult.record.generationId &&
+          cachePlan.loadResult.metadata.latestGenerationId ===
+            inputManifest.analysisGeneration;
+        if (
+          verified &&
+          before &&
+          inputManifest &&
+          this.#persistentCacheEnabled &&
+          overrideStatus !== 'unsafe' &&
+          !generationAlreadyPublished
+        ) {
+          try {
+            const payload = buildCacheGenerationPayload({
+              root: this.root,
+              analysis: report.analysis,
+              workspace: report.workspace,
+              snapshot: before,
+              inputManifest,
+              configFile,
+              configDigest,
+              configPresent: config !== undefined,
+              include: effectiveConfig.include ?? [],
+              exclude: effectiveConfig.exclude ?? [],
+              adapterCompatibility,
+              compilerGroups: capturedGroups,
+              violationCount: report.check.violations.length,
+              createdAt: analyzedAt,
+            });
+            const published = timings
+              ? await timings.measure('persistentCachePublish', () =>
+                  publishPersistentCache(this.root, payload),
+                )
+              : await publishPersistentCache(this.root, payload);
+            if (published.published) {
+              cacheSizeBytes = published.cacheSizeBytes;
+            } else if (published.reason) {
+              extraCacheFallbackReasons.push(published.reason);
+            }
+          } catch (error) {
+            if (error instanceof UnsafeCachePathError) {
+              overrideStatus = 'unsafe';
+              extraCacheFallbackReasons.push(error.message);
+            } else {
+              extraCacheFallbackReasons.push(
+                `Persistent cache write skipped: ${error instanceof Error ? error.message : String(error)}`,
+              );
+            }
+          }
+        }
+
+        const persistentCache = buildPersistentCacheReport({
+          enabled: this.#persistentCacheEnabled,
+          plan: cachePlan,
+          cacheSizeBytes,
+          analysisGeneration: execution.analysisGeneration,
+          analysisMode: execution.analysisMode,
+          totalDiscoveredFiles: report.analysis.files.length,
+          extraFallbackReasons: [
+            ...fallbackReasons,
+            ...extraCacheFallbackReasons,
+          ],
+          overrideStatus:
+            overrideStatus ??
+            (!this.#registriesAreStable
+              ? 'unverified'
+              : !this.#persistentCacheEnabled
+                ? 'disabled'
+                : undefined),
+        });
+
         const snapshot: AnalysisSessionSnapshot = {
           report,
           execution,
-          analyzedAt: new Date().toISOString(),
+          persistentCache,
+          analyzedAt,
           freshness: verified ? 'freshly-analyzed' : 'not-verified',
           complete: !report.analysis.diagnostics.some(
             (diagnostic) => diagnostic.category === 'incomplete',
@@ -489,7 +502,8 @@ export class AnalysisSession {
           ...(inputManifest ? { inputManifest } : {}),
         };
         this.#snapshot = snapshot;
-        this.#fingerprint = verified ? after : undefined;
+        this.#fingerprint =
+          verified && after ? stripTransientFingerprintTexts(after) : undefined;
         this.#tracker = verified ? tracker : undefined;
         this.#sourceCache = verified ? sourceCache : undefined;
         return snapshot;
@@ -499,6 +513,9 @@ export class AnalysisSession {
         this.#tracker = undefined;
         this.#sourceCache = undefined;
         throw error;
+      } finally {
+        if (before) stripTransientFingerprintTexts(before);
+        if (after) stripTransientFingerprintTexts(after);
       }
     })();
     this.#inFlight = work;
@@ -529,6 +546,7 @@ export class AnalysisSession {
         ...snapshot.execution,
         fallbackReasons: [...snapshot.execution.fallbackReasons],
       },
+      persistentCache: copyPersistentCacheReport(snapshot.persistentCache),
       root: analysis.root,
       files: analysis.files.length,
       symbols: analysis.symbols.length,
@@ -547,7 +565,10 @@ export class AnalysisSession {
     if (this.#inFlight) return this.#inFlight;
     if (this.#snapshot && this.#fingerprint) {
       const tracker = this.#tracker;
-      const sample = () => fingerprint(this.root, this.#fingerprint);
+      const sample = () =>
+        fingerprintWorkspace(this.root, this.#fingerprint, {
+          retainTexts: true,
+        });
       const current = timings
         ? timings.measure('discoveryFingerprint', sample)
         : sample();
@@ -559,6 +580,7 @@ export class AnalysisSession {
           ? timings.measure('trackedInputVerification', () => tracker.verify())
           : tracker.verify())
       ) {
+        stripTransientFingerprintTexts(current);
         return {
           ...this.#snapshot,
           freshness: 'fresh',
@@ -572,10 +594,25 @@ export class AnalysisSession {
             invalidatedFiles: 0,
             fallbackReasons: [],
           },
+          persistentCache: {
+            ...this.#snapshot.persistentCache,
+            hit: true,
+            analysisMode: 'reused',
+            reusedRecords: [
+              ...new Set([
+                ...this.#snapshot.persistentCache.reusedRecords,
+                'in-memory-snapshot',
+              ]),
+            ],
+            invalidatedRecords: [],
+            recomputedRecords: [],
+            reusedInputCount: this.#snapshot.execution.totalFiles,
+            invalidatedInputCount: 0,
+            recomputedInputCount: 0,
+            fallbackReasons: [],
+          },
         };
       }
-      // This is already the pre-analysis discovery sample. The post-analysis
-      // sample and tracked-input verification remain mandatory in refresh.
       if (current) return this.refreshWithFingerprint(current);
     }
     return this.refreshWithFingerprint();

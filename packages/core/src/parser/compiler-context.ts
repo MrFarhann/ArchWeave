@@ -14,6 +14,18 @@ import {
   slash,
 } from '../discovery/source-files.js';
 
+export interface PreverifiedFileEntry {
+  readonly actualPath: string;
+  readonly text: string;
+  readonly trackerDigest: string;
+  readonly size: number;
+}
+
+export interface CompilerContextHints {
+  readonly preverifiedFiles?: ReadonlyMap<string, PreverifiedFileEntry>;
+  readonly verifiedCompilerConfigs?: ReadonlyMap<string, string>;
+}
+
 /** Compiler and configuration reads are constrained to real paths under the root. */
 export function createCompilerContext(
   root: string,
@@ -23,6 +35,7 @@ export function createCompilerContext(
   tracker?: InputTracker,
   sourceCache?: CompilerSourceCache,
   timings?: TimingCollector,
+  hints?: CompilerContextHints,
 ) {
   const knownSet = new Set(knownFiles);
   const allowedCache = new Map<string, string | null>();
@@ -77,8 +90,29 @@ export function createCompilerContext(
       category: 'incomplete',
     });
   };
+  const configExists = (file: string): boolean => {
+    const absolute = path.resolve(file);
+    const pre = hints?.preverifiedFiles?.get(absolute);
+    if (pre && pre.size <= MAX_INPUT_BYTES) {
+      allowedCache.set(absolute, pre.actualPath);
+      fileExistsCache.set(absolute, true);
+      return true;
+    }
+    const cached = fileExistsCache.get(absolute);
+    if (cached !== undefined) return cached;
+    const result = allowed(absolute) && ts.sys.fileExists(absolute);
+    fileExistsCache.set(absolute, result);
+    return result;
+  };
   const fileExists = (file: string): boolean => {
     const absolute = path.resolve(file);
+    const pre = hints?.preverifiedFiles?.get(absolute);
+    if (pre && pre.size <= MAX_INPUT_BYTES) {
+      tracker?.observePreverified(absolute, pre.trackerDigest);
+      allowedCache.set(absolute, pre.actualPath);
+      fileExistsCache.set(absolute, true);
+      return true;
+    }
     tracker?.observe(absolute);
     const cached = fileExistsCache.get(absolute);
     if (cached !== undefined) return cached;
@@ -88,6 +122,13 @@ export function createCompilerContext(
   };
   const readFile = (file: string): string | undefined => {
     const absolute = path.resolve(file);
+    const pre = hints?.preverifiedFiles?.get(absolute);
+    if (pre && pre.size <= MAX_INPUT_BYTES) {
+      tracker?.observePreverified(absolute, pre.trackerDigest);
+      allowedCache.set(absolute, pre.actualPath);
+      fileTextCache.set(absolute, pre.text);
+      return pre.text;
+    }
     tracker?.observe(absolute, true);
     if (fileTextCache.has(absolute)) return fileTextCache.get(absolute);
     const actual = resolveAllowed(absolute);
@@ -154,18 +195,25 @@ export function createCompilerContext(
     key: string;
     options: ts.CompilerOptions;
   } {
-    let directory = path.dirname(file);
+    const relative = slash(path.relative(root, path.resolve(file)));
+    const mappedConfig = hints?.verifiedCompilerConfigs?.get(relative);
     let config: string | undefined;
-    while (true) {
-      config = ['tsconfig.json', 'jsconfig.json']
-        .map((name) => path.join(directory, name))
-        .find(fileExists);
-      if (config || directory === root) break;
-      const parent = path.dirname(directory);
-      if (parent === directory) break;
-      directory = parent;
+    if (mappedConfig !== undefined) {
+      if (mappedConfig === '') return { key: '', options: defaults };
+      config = path.join(root, mappedConfig);
+    } else {
+      let directory = path.dirname(file);
+      while (true) {
+        config = ['tsconfig.json', 'jsconfig.json']
+          .map((name) => path.join(directory, name))
+          .find(configExists);
+        if (config || directory === root) break;
+        const parent = path.dirname(directory);
+        if (parent === directory) break;
+        directory = parent;
+      }
+      if (!config) return { key: '', options: defaults };
     }
-    if (!config) return { key: '', options: defaults };
     const cached = cache.get(config);
     if (cached) return { key: config, options: cached };
     const read = ts.readConfigFile(config, readFile);

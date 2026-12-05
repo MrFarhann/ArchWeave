@@ -14,7 +14,10 @@ import {
   type DiscoveryOptions,
 } from './discovery/source-files.js';
 import { DirectedGraph } from './graph/index.js';
-import { createCompilerContext } from './parser/compiler-context.js';
+import {
+  createCompilerContext,
+  type CompilerContextHints,
+} from './parser/compiler-context.js';
 import type { CompilerSourceCache } from './parser/source-cache.js';
 import { parseSource } from './parser/parse-source.js';
 import { collectReferences } from './semantic/references.js';
@@ -30,6 +33,18 @@ export type {
   SemanticReference,
 } from './analysis-types.js';
 
+export interface AnalyzeProjectHints {
+  readonly verifiedDiscovery?: {
+    readonly root: string;
+    readonly files: string[];
+    readonly candidateFiles: string[];
+  };
+  readonly compilerContextHints?: CompilerContextHints;
+  readonly onCompilerGroups?: (
+    groups: ReadonlyMap<string, readonly string[]>,
+  ) => void;
+}
+
 /** Analyze source without executing project code or reading outside the workspace. */
 export function analyzeProject(
   projectRoot: string,
@@ -38,9 +53,11 @@ export function analyzeProject(
   tracker?: InputTracker,
   sourceCache?: CompilerSourceCache,
   timings?: TimingCollector,
+  hints?: AnalyzeProjectHints,
 ): AnalysisResult {
   const diagnostics: AnalysisDiagnostic[] = [];
   const discover = () =>
+    hints?.verifiedDiscovery ??
     discoverSourceFiles(projectRoot, diagnostics, discoveryOptions);
   const { root, files, candidateFiles } = timings
     ? timings.measure('sourceDiscovery', discover)
@@ -58,6 +75,7 @@ export function analyzeProject(
     tracker,
     sourceCache,
     timings,
+    hints?.compilerContextHints,
   );
   const groups = new Map<
     string,
@@ -72,6 +90,13 @@ export function analyzeProject(
     const group = groups.get(key) ?? { options, files: [] };
     group.files.push(file);
     groups.set(key, group);
+  }
+  if (hints?.onCompilerGroups) {
+    const mapped = new Map<string, readonly string[]>();
+    for (const [key, group] of groups) {
+      mapped.set(key, [...group.files]);
+    }
+    hints.onCompilerGroups(mapped);
   }
   for (const [groupKey, group] of groups) {
     const program = compiler.createProgram(

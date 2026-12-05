@@ -46,6 +46,11 @@ export class FrameworkAdapterRegistry {
     return selected;
   }
 
+  /** List all registered adapter identifiers deterministically. */
+  ids(): readonly string[] {
+    return [...this.#adapters.keys()].sort((a, b) => a.localeCompare(b, 'en'));
+  }
+
   /** Collect all framework-specific rules contributed by registered adapters. */
   rules(): readonly ArchitectureRule[] {
     const collected: ArchitectureRule[] = [];

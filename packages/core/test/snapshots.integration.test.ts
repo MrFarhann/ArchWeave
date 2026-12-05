@@ -196,7 +196,11 @@ it('publishes immutable snapshots concurrently and rejects corrupt storage', asy
   const root = fixture();
   write(root, 'src/index.ts', 'export const value = 1;\n');
   const snapshot = createArchitectureSnapshot(
-    await new AnalysisSession(root).getSnapshot(),
+    await new AnalysisSession(
+      root,
+      {},
+      { persistentCache: false },
+    ).getSnapshot(),
     { sourceFingerprint: 'a'.repeat(64) },
   );
   const locations = await Promise.all([
@@ -221,7 +225,11 @@ it('refuses snapshot storage through a symlinked directory', async () => {
   const outside = fixture();
   write(root, 'src/index.ts', 'export const value = 1;\n');
   const snapshot = createArchitectureSnapshot(
-    await new AnalysisSession(root).getSnapshot(),
+    await new AnalysisSession(
+      root,
+      {},
+      { persistentCache: false },
+    ).getSnapshot(),
     { sourceFingerprint: 'a'.repeat(64) },
   );
   symlinkSync(outside, path.join(root, '.archweave'), 'junction');

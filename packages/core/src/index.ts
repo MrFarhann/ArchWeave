@@ -13,6 +13,7 @@ export * from './rules/index.js';
 export * from './baseline/index.js';
 export * from './contracts/index.js';
 export * from './session/index.js';
+export * from './cache/index.js';
 export * from './indexing/index.js';
 export * from './context/index.js';
 export * from './agents/index.js';

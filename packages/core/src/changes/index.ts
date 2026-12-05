@@ -7,9 +7,11 @@ import {
   type CheckWorkspaceOptions,
   type WorkspaceCheckReport,
 } from '../analysis-service.js';
+import type { PersistentCacheReport } from '../cache/index.js';
 import type { PostModificationValidationReport } from '../contracts/index.js';
 import { isSensitiveComponent } from '../discovery/source-files.js';
 import { DirectedGraph, type GraphPath } from '../graph/index.js';
+import { AnalysisSession, type AnalysisExecution } from '../session/index.js';
 
 export type ChangeMode = 'changed' | 'staged' | 'base';
 export interface ChangedFile {
@@ -23,6 +25,9 @@ export interface ChangeValidationOptions extends CheckWorkspaceOptions {
   readonly maxDepth?: number;
   /** Trusted, previously obtained in-process analysis snapshot; never marks current acceptance. */
   readonly existingReport?: WorkspaceCheckReport;
+  /** Use persistent cache-backed AnalysisSession for current working-tree validation. */
+  readonly useSessionCache?: boolean;
+  readonly registriesAreStable?: boolean;
 }
 export interface ChangedWorkspaceValidation
   extends Omit<
@@ -57,6 +62,8 @@ export interface ChangedWorkspaceValidation
   readonly submodulesPresent: boolean;
   readonly limitations: readonly string[];
   readonly report: WorkspaceCheckReport;
+  readonly execution?: AnalysisExecution;
+  readonly persistentCache?: PersistentCacheReport;
 }
 
 const runFile = promisify(execFile);
@@ -257,8 +264,22 @@ export async function validateModifiedWorkspace(
   );
   if (changes.length > MAX_CHANGES)
     throw new Error(`Git change list exceeds ${MAX_CHANGES} files`);
-  const report =
-    options.existingReport ?? (await checkWorkspace(root, options));
+  let report: WorkspaceCheckReport;
+  let execution: AnalysisExecution | undefined;
+  let persistentCache: PersistentCacheReport | undefined;
+  if (options.existingReport) {
+    report = options.existingReport;
+  } else if (options.useSessionCache) {
+    const session = new AnalysisSession(root, options, {
+      registriesAreStable: options.registriesAreStable,
+    });
+    const snapshot = await session.getSnapshot();
+    report = snapshot.report;
+    execution = snapshot.execution;
+    persistentCache = snapshot.persistentCache;
+  } else {
+    report = await checkWorkspace(root, options);
+  }
   if (realpathSync.native(report.analysis.root) !== root)
     throw new Error('Analysis snapshot belongs to a different workspace');
   if (
@@ -432,5 +453,7 @@ export async function validateModifiedWorkspace(
     submodulesPresent,
     limitations,
     report,
+    ...(execution ? { execution } : {}),
+    ...(persistentCache ? { persistentCache } : {}),
   };
 }

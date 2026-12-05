@@ -4,18 +4,19 @@ import readline from 'node:readline/promises';
 import { Command, CommanderError } from 'commander';
 import {
   ARCHITECTURE_PRESETS,
-  analyzeWorkspace,
+  AnalysisSession,
   applyAgentSync,
   buildContext,
   planAgentSync,
-  buildWorkspaceGraph,
   checkWorkspace,
+  clearAnalysisCache,
   computeConfigDigest,
   createBaseline,
   createDefaultRuleRegistry,
   DEFAULT_BASELINE_FILE,
   initializeProject,
   inspectArchitectureCandidates,
+  inspectPersistentCacheStatus,
   queryFileDependencies,
   readBaseline,
   readProjectConfig,
@@ -23,7 +24,10 @@ import {
   suggestFileLocations,
   writeBaseline,
   validateModifiedWorkspace,
+  type AnalysisSessionSnapshot,
   type ArchitecturePreset,
+  type CheckWorkspaceOptions,
+  type PersistentCacheReport,
   type ProjectConfig,
 } from '@archweave/core';
 import { createDefaultAdapterRegistry } from '@archweave/language-adapters';
@@ -58,20 +62,54 @@ function parsePresetOption(
   return preset as ArchitecturePreset;
 }
 
-async function analyze(directory: string, configFile?: string) {
+async function runSession(
+  directory: string,
+  options: Omit<CheckWorkspaceOptions, 'adapterRegistry' | 'ruleRegistry'> & {
+    forceFullRebuild?: boolean;
+    persistentCache?: boolean;
+  } = {},
+): Promise<AnalysisSessionSnapshot> {
   const adapters = adapterRegistry();
-  const result = await analyzeWorkspace(path.resolve(directory), adapters, {
-    ...(configFile ? { configFile } : {}),
-    ruleRegistry: ruleRegistry(adapters),
-  });
+  const rules = ruleRegistry(adapters);
+  const { forceFullRebuild, persistentCache, ...checkOptions } = options;
+  const session = new AnalysisSession(
+    path.resolve(directory),
+    {
+      ...checkOptions,
+      adapterRegistry: adapters,
+      ruleRegistry: rules,
+    },
+    {
+      registriesAreStable: true,
+      ...(persistentCache !== undefined ? { persistentCache } : {}),
+    },
+  );
+  const snapshot = forceFullRebuild
+    ? await session.refresh({ forceFullRebuild: true })
+    : await session.getSnapshot();
   if (
-    result.diagnostics.some(
+    snapshot.report.analysis.diagnostics.some(
       (diagnostic) => diagnostic.category === 'incomplete',
     )
   ) {
     process.exitCode = 2;
   }
-  return result;
+  return snapshot;
+}
+
+function formatCacheSummary(cache: PersistentCacheReport): string {
+  return `Cache: ${cache.hit ? 'hit' : 'miss'} (${cache.status}, compatible=${cache.compatible}, size=${cache.cacheSizeBytes}B, mode=${cache.analysisMode}, reused=${cache.reusedInputCount}, invalidated=${cache.invalidatedInputCount}, recomputed=${cache.recomputedInputCount})`;
+}
+
+async function analyze(
+  directory: string,
+  configFile?: string,
+  persistentCache = true,
+) {
+  return runSession(directory, {
+    ...(configFile ? { configFile } : {}),
+    persistentCache,
+  });
 }
 
 function output(
@@ -129,7 +167,8 @@ program
       },
     ) => {
       let preset = parsePresetOption(options.preset);
-      const analysis = await analyze(directory);
+      const sessionSnapshot = await analyze(directory, undefined, false);
+      const analysis = sessionSnapshot.report.analysis;
       if (
         analysis.diagnostics.some(
           (diagnostic) => diagnostic.category === 'incomplete',
@@ -345,12 +384,37 @@ program
         ? await validateModifiedWorkspace(path.resolve(directory), {
             ...checkOptions,
             mode,
+            useSessionCache: true,
+            registriesAreStable: true,
             ...(options.base ? { baseRef: options.base } : {}),
           })
         : undefined;
-      const report =
-        changeReport?.report ??
-        (await checkWorkspace(path.resolve(directory), checkOptions));
+      const sessionSnapshot = changeReport
+        ? undefined
+        : await runSession(directory, {
+            ...(options.config ? { configFile: options.config } : {}),
+            ...(preset ? { preset } : {}),
+            ...(options.baseline
+              ? {
+                  useBaseline: true,
+                  ...(typeof options.baseline === 'string'
+                    ? { baselineFile: options.baseline }
+                    : {}),
+                }
+              : {}),
+          });
+      const report = changeReport
+        ? changeReport.report
+        : sessionSnapshot?.report;
+      const cacheReport = changeReport
+        ? changeReport.persistentCache
+        : sessionSnapshot?.persistentCache;
+      const executionReport = changeReport
+        ? changeReport.execution
+        : sessionSnapshot?.execution;
+      if (!report) {
+        throw new Error('Architecture check analysis report unavailable');
+      }
 
       const incomplete = report.analysis.diagnostics.some(
         (d) => d.category === 'incomplete',
@@ -398,6 +462,8 @@ program
               },
             }
           : {}),
+        ...(cacheReport ? { cache: cacheReport } : {}),
+        ...(executionReport ? { execution: executionReport } : {}),
         passed: !incomplete && passed,
       };
 
@@ -433,6 +499,9 @@ program
               `[${v.severity.toUpperCase()}] ${v.ruleId} ${v.file}:${v.line}:${v.column} ${v.message}`,
             );
           }
+        }
+        if (cacheReport) {
+          console.log(formatCacheSummary(cacheReport));
         }
         if (incomplete) {
           console.error(
@@ -644,16 +713,27 @@ for (const name of ['scan', 'graph'] as const) {
     .argument('[directory]', 'project directory', '.')
     .option('--json', 'output structured JSON')
     .action(async (directory: string, options: { json?: boolean }) => {
-      const result = await analyze(directory);
+      const snapshot = await analyze(directory);
+      const result = snapshot.report.analysis;
       output(
         name === 'graph'
-          ? { ...result, graph: buildWorkspaceGraph(result) }
-          : result,
+          ? {
+              ...result,
+              graph: snapshot.report.graph,
+              cache: snapshot.persistentCache,
+              execution: snapshot.execution,
+            }
+          : {
+              ...result,
+              cache: snapshot.persistentCache,
+              execution: snapshot.execution,
+            },
         options.json,
         () => {
           console.log(
             `${result.files.length} files, ${result.edges.length} dependencies, ${result.cycles.length} cycles, ${result.diagnostics.length} diagnostics`,
           );
+          console.log(formatCacheSummary(snapshot.persistentCache));
           for (const pkg of result.workspace.packages) {
             console.log(
               `${pkg.path}: ${pkg.adapters.map((adapter) => adapter.adapter).join(', ') || 'no adapters detected'}`,
@@ -687,15 +767,25 @@ program
   .option('--json', 'output structured JSON')
   .action(
     async (query: string, directory: string, options: { json?: boolean }) => {
-      const result = await analyze(directory);
+      const snapshot = await analyze(directory);
+      const result = snapshot.report.analysis;
       const symbols = searchSymbols(result.symbols, query);
-      output({ query, symbols }, options.json, () => {
-        for (const symbol of symbols) {
-          console.log(
-            `${symbol.file}:${symbol.line}:${symbol.column} ${symbol.kind} ${symbol.name}`,
-          );
-        }
-      });
+      output(
+        {
+          query,
+          symbols,
+          cache: snapshot.persistentCache,
+          execution: snapshot.execution,
+        },
+        options.json,
+        () => {
+          for (const symbol of symbols) {
+            console.log(
+              `${symbol.file}:${symbol.line}:${symbol.column} ${symbol.kind} ${symbol.name}`,
+            );
+          }
+        },
+      );
     },
   );
 
@@ -725,9 +815,10 @@ for (const name of ['dependencies', 'dependents', 'impact'] as const) {
         if (!/^\d+$/.test(options.depth)) {
           throw new Error('Depth must be an integer between 0 and 100');
         }
-        const result = await analyze(directory);
+        const snapshot = await analyze(directory);
+        const result = snapshot.report.analysis;
         const query = queryFileDependencies(
-          buildWorkspaceGraph(result),
+          snapshot.report.graph,
           result.root,
           file,
           name === 'dependencies' ? 'dependencies' : 'dependents',
@@ -742,6 +833,8 @@ for (const name of ['dependencies', 'dependents', 'impact'] as const) {
                   note: 'Potential static impact only; runtime coverage is not guaranteed.',
                 }
               : {}),
+            cache: snapshot.persistentCache,
+            execution: snapshot.execution,
           },
           options.json,
           () => {
@@ -750,6 +843,7 @@ for (const name of ['dependencies', 'dependents', 'impact'] as const) {
                 'Potential static impact; runtime coverage is not guaranteed.',
               );
             }
+            console.log(formatCacheSummary(snapshot.persistentCache));
             for (const item of query.items) {
               console.log(
                 `${item.file}: ${item.path.nodes.map((node) => node.key).join(' -> ')}`,
@@ -811,10 +905,8 @@ program
       }
       const adapters = adapterRegistry();
       const rules = ruleRegistry(adapters);
-      const report = await checkWorkspace(path.resolve(directory), {
-        adapterRegistry: adapters,
-        ruleRegistry: rules,
-      });
+      const snapshot = await runSession(directory);
+      const report = snapshot.report;
       const bundle = buildContext(
         report,
         {
@@ -836,12 +928,23 @@ program
         )
       )
         process.exitCode = 2;
-      output(bundle, options.json, () => {
-        for (const file of bundle.files)
-          console.log(`${file.file} (${file.score}): ${file.relevanceReason}`);
-        for (const limitation of bundle.limitations)
-          console.error(`Note: ${limitation}`);
-      });
+      output(
+        {
+          ...bundle,
+          cache: snapshot.persistentCache,
+          execution: snapshot.execution,
+        },
+        options.json,
+        () => {
+          console.log(formatCacheSummary(snapshot.persistentCache));
+          for (const file of bundle.files)
+            console.log(
+              `${file.file} (${file.score}): ${file.relevanceReason}`,
+            );
+          for (const limitation of bundle.limitations)
+            console.error(`Note: ${limitation}`);
+        },
+      );
     },
   );
 
@@ -937,6 +1040,255 @@ for (const name of ['init', 'sync'] as const) {
       },
     );
 }
+
+function buildIndexPayload(snapshot: AnalysisSessionSnapshot) {
+  return {
+    schemaVersion: 1,
+    root: snapshot.report.analysis.root,
+    freshness: snapshot.freshness,
+    analyzedAt: snapshot.analyzedAt,
+    complete: snapshot.complete,
+    analysisGeneration: snapshot.execution.analysisGeneration,
+    cache: snapshot.persistentCache,
+    execution: snapshot.execution,
+    metrics: {
+      files: snapshot.report.analysis.files.length,
+      candidateFiles: snapshot.report.analysis.candidateFiles.length,
+      packages: snapshot.report.analysis.workspace.packages.length,
+      dependencies: snapshot.report.analysis.edges.length,
+      symbols: snapshot.report.analysis.symbols.length,
+      exports: snapshot.report.analysis.exports.length,
+      diagnostics: snapshot.report.analysis.diagnostics.length,
+      violations: snapshot.report.check.violations.length,
+    },
+  };
+}
+
+function printIndexHuman(
+  label: string,
+  payload: ReturnType<typeof buildIndexPayload>,
+): void {
+  console.log(
+    `${label}: ${payload.metrics.files} files, ${payload.metrics.dependencies} dependencies, ${payload.metrics.symbols} symbols (generation=${payload.analysisGeneration ?? 'unverified'})`,
+  );
+  console.log(formatCacheSummary(payload.cache));
+  if (payload.cache.reusedRecords.length > 0) {
+    console.log(`Reused records: ${payload.cache.reusedRecords.join(', ')}`);
+  }
+  if (payload.cache.invalidatedRecords.length > 0) {
+    console.log(
+      `Invalidated records: ${payload.cache.invalidatedRecords.join(', ')}`,
+    );
+  }
+  if (payload.cache.recomputedRecords.length > 0) {
+    console.log(
+      `Recomputed records: ${payload.cache.recomputedRecords.join(', ')}`,
+    );
+  }
+  if (payload.cache.fallbackReasons.length > 0) {
+    for (const reason of payload.cache.fallbackReasons) {
+      console.log(`Note: ${reason}`);
+    }
+  }
+}
+
+const indexCommand = program
+  .command('index')
+  .description('Build, inspect, or rebuild the persistent workspace index')
+  .argument('[directory]', 'workspace directory', '.')
+  .option('--json', 'output structured JSON')
+  .option('--config <path>', 'path to configuration file relative to root')
+  .option('--preset <preset>', 'explicitly apply an architecture preset')
+  .action(
+    async (
+      directory: string,
+      options: { json?: boolean; config?: string; preset?: string },
+    ) => {
+      const preset = parsePresetOption(options.preset);
+      const snapshot = await runSession(directory, {
+        ...(options.config ? { configFile: options.config } : {}),
+        ...(preset ? { preset } : {}),
+      });
+      if (snapshot.persistentCache.status === 'unsafe') {
+        process.exitCode = 2;
+      }
+      const payload = buildIndexPayload(snapshot);
+      output(payload, options.json, () => {
+        printIndexHuman('Index ready', payload);
+      });
+    },
+  );
+
+function mergeIndexOptions(options: {
+  json?: boolean;
+  config?: string;
+  preset?: string;
+}): { json?: boolean; config?: string; preset?: string } {
+  const parent = indexCommand.opts<{
+    json?: boolean;
+    config?: string;
+    preset?: string;
+  }>();
+  return {
+    json: options.json ?? parent.json,
+    config: options.config ?? parent.config,
+    preset: options.preset ?? parent.preset,
+  };
+}
+
+indexCommand
+  .command('rebuild')
+  .description(
+    'Safely clear cache and rebuild the workspace index from scratch',
+  )
+  .argument('[directory]', 'workspace directory', '.')
+  .option('--json', 'output structured JSON')
+  .option('--config <path>', 'path to configuration file relative to root')
+  .option('--preset <preset>', 'explicitly apply an architecture preset')
+  .action(
+    async (
+      directory: string,
+      rawOptions: { json?: boolean; config?: string; preset?: string },
+    ) => {
+      const options = mergeIndexOptions(rawOptions);
+      const preset = parsePresetOption(options.preset);
+      const resolvedDir = path.resolve(directory);
+      await clearAnalysisCache(resolvedDir);
+      const snapshot = await runSession(resolvedDir, {
+        ...(options.config ? { configFile: options.config } : {}),
+        ...(preset ? { preset } : {}),
+        forceFullRebuild: true,
+      });
+      if (snapshot.persistentCache.status === 'unsafe') {
+        process.exitCode = 2;
+      }
+      const payload = buildIndexPayload(snapshot);
+      output(payload, options.json, () => {
+        printIndexHuman('Index rebuilt', payload);
+      });
+    },
+  );
+
+indexCommand
+  .command('status')
+  .description(
+    'Inspect persistent index status and input freshness without rebuilding',
+  )
+  .argument('[directory]', 'workspace directory', '.')
+  .option('--json', 'output structured JSON')
+  .option('--config <path>', 'path to configuration file relative to root')
+  .option('--preset <preset>', 'explicitly apply an architecture preset')
+  .action(
+    async (
+      directory: string,
+      rawOptions: { json?: boolean; config?: string; preset?: string },
+    ) => {
+      const options = mergeIndexOptions(rawOptions);
+      const preset = parsePresetOption(options.preset);
+      const adapters = adapterRegistry();
+      const rules = ruleRegistry(adapters);
+      const report = await inspectPersistentCacheStatus(
+        path.resolve(directory),
+        {
+          adapterRegistry: adapters,
+          ruleRegistry: rules,
+          ...(options.config ? { configFile: options.config } : {}),
+          ...(preset ? { preset } : {}),
+        },
+      );
+      if (report.status === 'unsafe') {
+        process.exitCode = 2;
+      }
+      output(report, options.json, () => {
+        console.log(
+          `Index status: ${report.status} (hit=${report.hit}, compatible=${report.compatible}, size=${report.cacheSizeBytes}B, generation=${report.analysisGeneration ?? 'none'})`,
+        );
+        console.log(`Trust model: ${report.trustModel}`);
+        if (report.reusedRecords.length > 0) {
+          console.log(`Reusable records: ${report.reusedRecords.join(', ')}`);
+        }
+        if (report.invalidatedRecords.length > 0) {
+          console.log(
+            `Invalidated records: ${report.invalidatedRecords.join(', ')}`,
+          );
+        }
+        if (report.recomputedRecords.length > 0) {
+          console.log(
+            `Recomputed records: ${report.recomputedRecords.join(', ')}`,
+          );
+        }
+        for (const reason of report.fallbackReasons) {
+          console.log(`Note: ${reason}`);
+        }
+      });
+    },
+  );
+
+const cacheCommand = program
+  .command('cache')
+  .description('Inspect or safely clear persistent analysis cache');
+
+cacheCommand
+  .command('status')
+  .description(
+    'Inspect persistent cache compatibility, size, and validation status',
+  )
+  .argument('[directory]', 'workspace directory', '.')
+  .option('--json', 'output structured JSON')
+  .option('--config <path>', 'path to configuration file relative to root')
+  .option('--preset <preset>', 'explicitly apply an architecture preset')
+  .action(
+    async (
+      directory: string,
+      options: { json?: boolean; config?: string; preset?: string },
+    ) => {
+      const preset = parsePresetOption(options.preset);
+      const adapters = adapterRegistry();
+      const rules = ruleRegistry(adapters);
+      const report = await inspectPersistentCacheStatus(
+        path.resolve(directory),
+        {
+          adapterRegistry: adapters,
+          ruleRegistry: rules,
+          ...(options.config ? { configFile: options.config } : {}),
+          ...(preset ? { preset } : {}),
+        },
+      );
+      if (report.status === 'unsafe') {
+        process.exitCode = 2;
+      }
+      output(report, options.json, () => {
+        console.log(
+          `Cache (${report.cacheDirectory}): exists=${report.exists}, status=${report.status}, hit=${report.hit}, compatible=${report.compatible}, size=${report.cacheSizeBytes}B, generations=${report.generationCount}`,
+        );
+        console.log(
+          `Versions: schema=${report.cacheSchemaVersion}, analyzer=${report.analyzerVersion}, typescript=${report.typescriptVersion}, graphSchema=${report.graphSchemaVersion}`,
+        );
+        console.log(`Trust model: ${report.trustModel}`);
+        for (const reason of report.fallbackReasons) {
+          console.log(`Note: ${reason}`);
+        }
+      });
+    },
+  );
+
+cacheCommand
+  .command('clear')
+  .description('Safely remove validated ArchWeave-owned cache files')
+  .argument('[directory]', 'workspace directory', '.')
+  .option('--json', 'output structured JSON')
+  .action(async (directory: string, options: { json?: boolean }) => {
+    const result = await clearAnalysisCache(path.resolve(directory));
+    output({ schemaVersion: 1, ...result }, options.json, () => {
+      if (!result.existed) {
+        console.log(`Cache already absent (${result.cacheDirectory}).`);
+      } else {
+        console.log(
+          `Cleared ${result.removedFiles} cache file(s) (${result.removedBytes} bytes) from ${result.cacheDirectory}. Preserved: ${result.preserved.join(', ')}.`,
+        );
+      }
+    });
+  });
 
 program
   .command('mcp')

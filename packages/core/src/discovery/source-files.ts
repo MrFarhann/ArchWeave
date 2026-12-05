@@ -223,3 +223,235 @@ export function discoverSourceFiles(
   walk(root, [], 0);
   return { root, files: files.sort(), candidateFiles: candidateFiles.sort() };
 }
+
+export interface DiscoverySnapshotEntry {
+  readonly kind: 'directory' | 'file';
+  readonly size: number;
+  readonly contentDigest?: string;
+}
+
+export interface DiscoverySnapshotView {
+  readonly root: string;
+  readonly entries: ReadonlyMap<string, DiscoverySnapshotEntry>;
+  readonly gitignores: ReadonlyMap<string, { digest: string; text: string }>;
+}
+
+function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
+/**
+ * Collect the exact active directories and .gitignore inputs from a single-pass
+ * snapshot using the same pruning rules as discoverSourceFiles().
+ */
+export function collectActiveDiscoveryFromSnapshot(
+  snapshot: DiscoverySnapshotView,
+  options: DiscoveryOptions = {},
+):
+  | {
+      valid: true;
+      activeDirs: Set<string>;
+      dirRules: Map<string, Array<{ base: string; matcher: Ignore }>>;
+      ignoreInputs: Array<{ path: string; digest: string }>;
+      isExcludedByConfig: (relative: string, isDir: boolean) => boolean;
+      isIncludedByConfig: (relative: string) => boolean;
+    }
+  | { valid: false } {
+  const includeMatchers = options.include?.length
+    ? options.include.map((pattern) =>
+        picomatch(pattern.replace(/^\.\//, ''), { dot: false }),
+      )
+    : undefined;
+  const excludeMatchers = options.exclude?.length
+    ? options.exclude.map((pattern) =>
+        picomatch(pattern.replace(/^\.\//, ''), { dot: true }),
+      )
+    : undefined;
+  const isExcludedByConfig = (relative: string, isDir: boolean): boolean => {
+    if (!excludeMatchers?.length) return false;
+    return excludeMatchers.some(
+      (match) => match(relative) || (isDir && match(`${relative}/`)),
+    );
+  };
+  const isIncludedByConfig = (relative: string): boolean => {
+    if (!includeMatchers?.length) return true;
+    return includeMatchers.some((match) => match(relative));
+  };
+
+  const dirs = [''];
+  for (const [rel, meta] of snapshot.entries) {
+    if (meta.kind === 'directory') dirs.push(rel);
+  }
+  dirs.sort((a, b) => {
+    const depthA = a === '' ? 0 : a.split('/').length;
+    const depthB = b === '' ? 0 : b.split('/').length;
+    return depthA - depthB || compareCodePoint(a, b);
+  });
+
+  const dirRules = new Map<string, Array<{ base: string; matcher: Ignore }>>();
+  const activeDirs = new Set<string>();
+  const ignoreInputs: Array<{ path: string; digest: string }> = [];
+
+  for (const dirRel of dirs) {
+    if (dirRel !== '') {
+      const parentRel = dirRel.includes('/')
+        ? dirRel.slice(0, dirRel.lastIndexOf('/'))
+        : '';
+      if (!activeDirs.has(parentRel)) continue;
+      const baseName = dirRel.includes('/')
+        ? dirRel.slice(dirRel.lastIndexOf('/') + 1)
+        : dirRel;
+      if (isSensitiveComponent(baseName) || excluded.has(baseName)) continue;
+      const parentRules = dirRules.get(parentRel) ?? [];
+      let ignoredDir = false;
+      for (const rule of parentRules) {
+        const relToBase = rule.base
+          ? dirRel.slice(rule.base.length + 1)
+          : dirRel;
+        const result = rule.matcher.test(`${relToBase}/`);
+        if (result.ignored) ignoredDir = true;
+        else if (result.unignored) ignoredDir = false;
+      }
+      if (ignoredDir || isExcludedByConfig(dirRel, true)) continue;
+    }
+
+    const parentRel =
+      dirRel === ''
+        ? undefined
+        : dirRel.includes('/')
+          ? dirRel.slice(0, dirRel.lastIndexOf('/'))
+          : '';
+    const rules =
+      parentRel !== undefined ? [...(dirRules.get(parentRel) ?? [])] : [];
+    const ignoreRel = dirRel === '' ? '.gitignore' : `${dirRel}/.gitignore`;
+    const ignoreEntry = snapshot.entries.get(ignoreRel);
+    if (ignoreEntry) {
+      if (ignoreEntry.kind !== 'file' || ignoreEntry.size > MAX_INPUT_BYTES) {
+        return { valid: false };
+      }
+      const gitignoreData = snapshot.gitignores.get(ignoreRel);
+      if (!gitignoreData) return { valid: false };
+      ignoreInputs.push({ path: ignoreRel, digest: gitignoreData.digest });
+      rules.push({
+        base: dirRel,
+        matcher: ignore().add(gitignoreData.text),
+      });
+    }
+    dirRules.set(dirRel, rules);
+    activeDirs.add(dirRel);
+  }
+
+  ignoreInputs.sort((a, b) => compareCodePoint(a.path, b.path));
+  return {
+    valid: true,
+    activeDirs,
+    dirRules,
+    ignoreInputs,
+    isExcludedByConfig,
+    isIncludedByConfig,
+  };
+}
+
+/**
+ * Independently verify cached discovery results against a single-pass filesystem
+ * snapshot without executing a second directory walk. Falls back when uncertain.
+ */
+export function verifyCachedDiscoveryFromSnapshot(
+  snapshot: DiscoverySnapshotView,
+  cached: {
+    readonly files: readonly string[];
+    readonly candidateFiles: readonly string[];
+    readonly ignoreInputs: readonly {
+      readonly path: string;
+      readonly digest: string;
+    }[];
+    readonly include: readonly string[];
+    readonly exclude: readonly string[];
+  },
+  options: DiscoveryOptions = {},
+):
+  | { verified: true; files: string[]; candidateFiles: string[] }
+  | { verified: false } {
+  const expectedInclude = options.include ? [...options.include] : [];
+  const expectedExclude = options.exclude ? [...options.exclude] : [];
+  if (
+    !sameStringArray(expectedInclude, cached.include) ||
+    !sameStringArray(expectedExclude, cached.exclude)
+  ) {
+    return { verified: false };
+  }
+
+  const collected = collectActiveDiscoveryFromSnapshot(snapshot, options);
+  if (!collected.valid) return { verified: false };
+  const {
+    activeDirs,
+    dirRules,
+    ignoreInputs: observedIgnores,
+    isExcludedByConfig,
+    isIncludedByConfig,
+  } = collected;
+
+  if (
+    observedIgnores.length !== cached.ignoreInputs.length ||
+    observedIgnores.some(
+      (item, index) =>
+        item.path !== cached.ignoreInputs[index]?.path ||
+        item.digest !== cached.ignoreInputs[index]?.digest,
+    )
+  ) {
+    return { verified: false };
+  }
+
+  const verifiedFiles: string[] = [];
+  const verifiedCandidates: string[] = [];
+
+  for (const [relative, meta] of snapshot.entries) {
+    if (meta.kind !== 'file') continue;
+    const lastSlash = relative.lastIndexOf('/');
+    const parentRel = lastSlash === -1 ? '' : relative.slice(0, lastSlash);
+    const name = lastSlash === -1 ? relative : relative.slice(lastSlash + 1);
+    if (!activeDirs.has(parentRel)) continue;
+    if (isSensitiveComponent(name)) continue;
+
+    const rules = dirRules.get(parentRel) ?? [];
+    let ignoredFile = false;
+    for (const rule of rules) {
+      const relToBase = rule.base
+        ? relative.slice(rule.base.length + 1)
+        : relative;
+      const result = rule.matcher.test(relToBase);
+      if (result.ignored) ignoredFile = true;
+      else if (result.unignored) ignoredFile = false;
+    }
+    if (ignoredFile || isExcludedByConfig(relative, false)) continue;
+
+    const isRootConfig = !relative.includes('/') && candidateConfigs.has(name);
+    if (!isRootConfig && !isIncludedByConfig(relative)) continue;
+
+    if (candidatePattern.test(name) || candidateConfigs.has(name)) {
+      if (meta.size > MAX_INPUT_BYTES) {
+        return { verified: false };
+      }
+      verifiedCandidates.push(relative);
+    }
+    if (sourcePattern.test(name) && !name.endsWith('.d.ts')) {
+      verifiedFiles.push(relative);
+    }
+  }
+
+  verifiedFiles.sort();
+  verifiedCandidates.sort();
+
+  if (
+    !sameStringArray(verifiedFiles, cached.files) ||
+    !sameStringArray(verifiedCandidates, cached.candidateFiles)
+  ) {
+    return { verified: false };
+  }
+
+  return {
+    verified: true,
+    files: [...cached.files],
+    candidateFiles: [...cached.candidateFiles],
+  };
+}

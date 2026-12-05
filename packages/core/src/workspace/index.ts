@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -78,7 +79,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-async function readOptional(file: string): Promise<string | undefined> {
+async function readOptional(
+  file: string,
+  preloaded?: ReadonlyMap<string, string>,
+): Promise<string | undefined> {
+  const pre = preloaded?.get(path.resolve(file));
+  if (pre !== undefined) return pre;
   try {
     const info = await lstat(file);
     if (info.isSymbolicLink()) {
@@ -118,10 +124,11 @@ function normalizePackageSubdir(value: unknown): string | undefined {
 
 async function readSourceLayout(
   directory: string,
+  preloaded?: ReadonlyMap<string, string>,
 ): Promise<WorkspaceSourceLayout | undefined> {
   for (const configName of ['tsconfig.json', 'tsconfig.build.json']) {
     const file = path.join(directory, configName);
-    const contents = await readOptional(file);
+    const contents = await readOptional(file, preloaded);
     if (contents === undefined) continue;
     const parsed = ts.parseConfigFileTextToJson(file, contents);
     if (parsed.error || !isRecord(parsed.config)) continue;
@@ -137,9 +144,10 @@ async function readSourceLayout(
 
 async function readManifest(
   directory: string,
+  preloaded?: ReadonlyMap<string, string>,
 ): Promise<Record<string, unknown> | undefined> {
   const file = path.join(directory, 'package.json');
-  const contents = await readOptional(file);
+  const contents = await readOptional(file, preloaded);
   if (contents === undefined) return undefined;
   let value: unknown;
   try {
@@ -178,9 +186,10 @@ function packageJsonPatterns(
 async function workspacePatterns(
   root: string,
   manifest: Record<string, unknown> | undefined,
+  preloaded?: ReadonlyMap<string, string>,
 ): Promise<string[]> {
   const file = path.join(root, 'pnpm-workspace.yaml');
-  const contents = await readOptional(file);
+  const contents = await readOptional(file, preloaded);
   if (contents === undefined) return packageJsonPatterns(manifest);
   const config: unknown = parseYaml(contents);
   if (config === null) return [];
@@ -234,32 +243,13 @@ async function findDirectories(
   return directories;
 }
 
-/**
- * Read workspace membership and declared internal dependency references.
- * A reference records a manifest declaration, not proof of a resolved installation,
- * import, or runtime relationship. Ambiguous duplicate names are left unresolved.
- */
-export async function discoverWorkspace(
-  rootDirectory: string,
-  options: WorkspaceDiscoveryOptions = {},
+async function buildWorkspaceFromDirectories(
+  root: string,
+  rootManifest: Record<string, unknown> | undefined,
+  patterns: string[],
+  directories: readonly string[],
+  preloaded?: ReadonlyMap<string, string>,
 ): Promise<Workspace> {
-  const maxEntries = options.maxEntries ?? MAX_WORKSPACE_ENTRIES;
-  const maxDepth = options.maxDepth ?? MAX_WORKSPACE_DEPTH;
-  if (
-    !Number.isSafeInteger(maxEntries) ||
-    maxEntries < 1 ||
-    maxEntries > MAX_WORKSPACE_ENTRIES ||
-    !Number.isSafeInteger(maxDepth) ||
-    maxDepth < 0 ||
-    maxDepth > MAX_WORKSPACE_DEPTH
-  ) {
-    throw new Error(
-      'Workspace discovery limits must be integers within the allowed defaults',
-    );
-  }
-  const root = realpathSync.native(path.resolve(rootDirectory));
-  const rootManifest = await readManifest(root);
-  const patterns = await workspacePatterns(root, rootManifest);
   const included = patterns
     .filter((pattern) => !pattern.startsWith('!'))
     .map((pattern) => picomatch(pattern.replace(/^\.\//, ''), { dot: true }));
@@ -268,9 +258,6 @@ export async function discoverWorkspace(
     .map((pattern) =>
       picomatch(pattern.slice(1).replace(/^\.\//, ''), { dot: true }),
     );
-  const directories = patterns.length
-    ? await findDirectories(root, maxEntries, maxDepth)
-    : [];
   const candidates = directories.filter(
     (directory) =>
       included.some((match) => match(directory)) &&
@@ -296,12 +283,17 @@ export async function discoverWorkspace(
       internalDependencies: [],
     });
   };
-  if (rootManifest) add('.', rootManifest, await readSourceLayout(root));
+  if (rootManifest)
+    add('.', rootManifest, await readSourceLayout(root, preloaded));
   for (const directory of candidates) {
     const packageDirectory = path.join(root, ...directory.split('/'));
-    const manifest = await readManifest(packageDirectory);
+    const manifest = await readManifest(packageDirectory, preloaded);
     if (manifest)
-      add(directory, manifest, await readSourceLayout(packageDirectory));
+      add(
+        directory,
+        manifest,
+        await readSourceLayout(packageDirectory, preloaded),
+      );
   }
   const byName = new Map<string, WorkspacePackage[]>();
   for (const entry of entries) {
@@ -365,6 +357,79 @@ export async function discoverWorkspace(
     }
   }
   return { root, packages: entries, warnings };
+}
+
+/**
+ * Read workspace membership and declared internal dependency references.
+ * A reference records a manifest declaration, not proof of a resolved installation,
+ * import, or runtime relationship. Ambiguous duplicate names are left unresolved.
+ */
+export async function discoverWorkspace(
+  rootDirectory: string,
+  options: WorkspaceDiscoveryOptions = {},
+): Promise<Workspace> {
+  const maxEntries = options.maxEntries ?? MAX_WORKSPACE_ENTRIES;
+  const maxDepth = options.maxDepth ?? MAX_WORKSPACE_DEPTH;
+  if (
+    !Number.isSafeInteger(maxEntries) ||
+    maxEntries < 1 ||
+    maxEntries > MAX_WORKSPACE_ENTRIES ||
+    !Number.isSafeInteger(maxDepth) ||
+    maxDepth < 0 ||
+    maxDepth > MAX_WORKSPACE_DEPTH
+  ) {
+    throw new Error(
+      'Workspace discovery limits must be integers within the allowed defaults',
+    );
+  }
+  const root = realpathSync.native(path.resolve(rootDirectory));
+  const rootManifest = await readManifest(root);
+  const patterns = await workspacePatterns(root, rootManifest);
+  const directories = patterns.length
+    ? await findDirectories(root, maxEntries, maxDepth)
+    : [];
+  return buildWorkspaceFromDirectories(
+    root,
+    rootManifest,
+    patterns,
+    directories,
+  );
+}
+
+/**
+ * Build workspace package metadata directly from a pre-verified directory list
+ * (skipping findDirectories traversal) while still parsing manifests safely.
+ */
+export async function discoverWorkspaceFromKnownDirectories(
+  rootDirectory: string,
+  directories: readonly string[],
+  preloaded?: ReadonlyMap<string, string>,
+): Promise<Workspace> {
+  const root = realpathSync.native(path.resolve(rootDirectory));
+  const rootManifest = await readManifest(root, preloaded);
+  const patterns = await workspacePatterns(root, rootManifest, preloaded);
+  return buildWorkspaceFromDirectories(
+    root,
+    rootManifest,
+    patterns,
+    patterns.length ? [...directories].sort() : [],
+    preloaded,
+  );
+}
+
+/** Canonical digest of workspace package metadata without machine-specific absolute paths. */
+export function computeWorkspaceDigest(workspace: Workspace): string {
+  const canonical = {
+    packages: workspace.packages.map((pkg) => ({
+      relativePath: pkg.relativePath,
+      name: pkg.name ?? null,
+      version: pkg.version ?? null,
+      sourceLayout: pkg.sourceLayout ?? null,
+      internalDependencies: pkg.internalDependencies,
+    })),
+    warnings: workspace.warnings,
+  };
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
 
 export * from './resolve.js';

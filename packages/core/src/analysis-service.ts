@@ -2,7 +2,12 @@ import path from 'node:path';
 import type { InputTracker } from './input-tracking.js';
 import type { CompilerSourceCache } from './parser/source-cache.js';
 import type { TimingCollector } from './performance.js';
-import { analyzeProject, findCycles, type AnalysisResult } from './analyzer.js';
+import {
+  analyzeProject,
+  findCycles,
+  type AnalysisResult,
+  type AnalyzeProjectHints,
+} from './analyzer.js';
 import type { ProjectAnalysis } from './analysis-types.js';
 import {
   inspectArchitectureCandidates,
@@ -249,12 +254,17 @@ export interface WorkspaceCheckReport {
   observations: ArchitectureObservation[];
 }
 
+export interface CheckWorkspaceHints extends AnalyzeProjectHints {
+  readonly verifiedWorkspace?: Workspace;
+}
+
 /** Run full workspace analysis, graph build, architecture rule evaluation, and optional baseline comparison. */
 export async function checkWorkspace(
   root: string,
   options: CheckWorkspaceOptions = {},
   tracker?: InputTracker,
   sourceCache?: CompilerSourceCache,
+  hints?: CheckWorkspaceHints,
 ): Promise<WorkspaceCheckReport> {
   const adapterRegistry =
     options.adapterRegistry ?? new FrameworkAdapterRegistry();
@@ -268,7 +278,7 @@ export async function checkWorkspace(
     ...(options.configFile ? { configFile: options.configFile } : {}),
     ruleRegistry,
   });
-  const workspace = await discoverWorkspace(root);
+  const workspace = hints?.verifiedWorkspace ?? (await discoverWorkspace(root));
   const rawAnalysis = analyzeProject(
     workspace.root,
     (from, specifier, files) => {
@@ -285,6 +295,7 @@ export async function checkWorkspace(
     tracker,
     sourceCache,
     options.timings,
+    hints,
   );
   const analysis = buildProjectAnalysisFromWorkspace(
     workspace,
