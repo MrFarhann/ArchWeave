@@ -1,51 +1,320 @@
-# ArchWeave
+<div align="center">
+  <img src="docs/assets/logo.jpg" alt="ArchWeave Logo" width="160" />
+  <h1>ArchWeave</h1>
+  <p>
+    <strong>Local-first, deterministic architecture intelligence, boundary enforcement, and persistent workspace indexing for JavaScript and TypeScript codebases.</strong>
+  </p>
+  <p>
+    <a href="README.md"><strong>English</strong></a> &nbsp;·&nbsp; <a href="README.fa.md"><strong>فارسی (Persian)</strong></a>
+  </p>
+  <p>
+    <img src="https://img.shields.io/badge/status-active%20preview-indigo?style=flat-square" alt="Status: Active Preview" />
+    <img src="https://img.shields.io/badge/node-%3E%3D22-teal?style=flat-square" alt="Node >= 22" />
+    <img src="https://img.shields.io/badge/typescript-~5.9.2-blue?style=flat-square" alt="TypeScript ~5.9.2" />
+    <img src="https://img.shields.io/badge/MCP-21%20read--only%20tools-2dd4bf?style=flat-square" alt="MCP 21 Read-Only Tools" />
+    <img src="https://img.shields.io/badge/license-MIT-slate?style=flat-square" alt="License: MIT" />
+  </p>
+</div>
 
-ArchWeave is a local-first architecture intelligence and enforcement platform for full-stack JavaScript and TypeScript repositories. It analyzes source code and workspace packages without executing analyzed project code, installing its dependencies, or requiring an external AI service or API key.
+---
 
-## Implemented functionality (Preview)
+ArchWeave analyzes source code, dependency graphs, and workspace packages **deterministically and completely locally** — without executing analyzed project code, installing analyzed project dependencies, running lifecycle scripts, or calling external AI APIs.
 
-- **Static & semantic discovery**: Discovers JS/TS source, honors nested `.gitignore` and `.env*` / symlink containment rules, parses ES modules, CommonJS `require`, `import = require(...)`, `import('./x').Type` nodes, re-exports, symbols, and partial TypeScript checker references. Classifies Node.js built-in modules (`node:*` / built-in names) cleanly as external dependencies rather than false unresolved imports.
-- **Workspace & cross-package resolution**: Discovers pnpm and `package.json` workspaces, preserves manifest evidence vs name-only candidates, and resolves package `exports` (including conditional maps and fallback arrays), `main`/`module`/`types`, and `tsconfig.json` `outDir` -> `rootDir` source layouts.
-- **Directed dependency graph**: Deterministic SHA-256 node/edge IDs, shortest static paths, runtime vs type-only cycle detection, and bounded `dependencies`, `dependents`, and `impact` queries.
-- **Architecture model & presets**: Supports layers, features, domains, modules, public APIs, internal boundaries, workspace-wide policies, package-specific policies, and 9 configurable presets (`type-based`, `feature-based`, `domain-based`, `feature-sliced-design`, `atomic-design`, `layered`, `clean`, `hexagonal`, `custom`). Structural observation (`inspectArchitectureCandidates`) remains strictly separate from enforcement; conventions are never enforced without explicit configuration.
-- **Architecture rule engine**: 13 built-in rules (`no-circular-dependencies`, `no-forbidden-imports`, `no-cross-feature-imports`, `no-cross-domain-imports`, `no-layer-violations`, `enforce-public-api`, `no-deep-imports`, `no-unresolved-imports`, `file-naming-convention`, `directory-naming-convention`, `max-module-dependencies`, `max-file-dependencies`, `restricted-external-dependencies`), runtime-validated schemas, `off`/`info`/`warn`/`error` severities, workspace/package/path overrides, custom rules, and adapter rule hooks.
-- **Baseline system**: Line-shift-stable SHA-256 violation fingerprints, `.archweave/baseline.json` creation and comparison (`existing`, `new`, `resolved`, `stale`), and configuration compatibility digests.
-- **Agent intelligence preview**: Deterministic context ranking, evidence-backed location and similar-module suggestions, Git-aware change reports, project-local agent guidance generation, and a local read-only MCP server with 21 tools (including `get_index_status` and `get_cache_status`). See [agent workflows](docs/AGENTS.md) and [context retrieval](docs/CONTEXT.md).
-- **Persistent cache & CLI dogfooding**: `init`, `doctor`, `scan`, `graph`, `search`, `dependencies`, `dependents`, `impact`, `check`, `index` (`rebuild`, `status`), `cache` (`status`, `clear`), `rules list`, `rules explain`, `baseline create`, and `baseline compare` with `--json` stdout isolation, cross-process `.archweave/cache/` reuse, and consistent exit codes (`0` clean, `1` blocking violations, `2` errors/invalid config/incomplete analysis/unsafe cache path). ArchWeave validates its own monorepo boundaries via `archweave.config.json` in CI.
+> **Important Preview Notice**: ArchWeave is an **active preview**, not `v1.0.0`. Phases 3 and 4 remain **in progress and incomplete**. React, Next.js, Vue.js, Nuxt, NestJS, and Angular currently support detection and adapter/rule-registration contracts only — dedicated framework AST/semantic analysis and framework-specific rules are **not yet implemented** and are mandatory before `v1.0.0`.
 
-## Experimental & incomplete areas
+---
 
-- React, Next.js, Vue.js, Nuxt, NestJS, and Angular currently provide **framework detection and rule-registration contracts only**, not dedicated framework AST/semantic analysis or built-in framework rules. Vue SFCs (`.vue`) are discovered as candidates but not parsed.
-- Semantic reference coverage across complex workspace setups and dynamic imports/CommonJS remains partial.
-- Verified core sessions expose a versioned, immutable but incomplete manifest of observed inputs and partial resolution ownership (`complete: false`). It is not a complete dependency inventory and cannot justify semantic-record reuse across processes.
-- Phases 3 and 4 remain in progress. `.archweave/cache/` persists verified workspace/discovery/compiler-config/input metadata across processes with untrusted-cache validation (`recompute-semantic-and-architecture`): independent filesystem verification enables safe cross-process reuse of pre-semantic records and detects source, package-export, `.d.ts`, negative-probe, and config changes, while semantic references, dependency graphs, and rule evaluations are always recomputed from live source files. Within a single running process/MCP session, supported source edits may reuse syntax trees and a prior TypeScript program; unsupported changes fall back to full analysis and unverifiable results fail closed. Verification is point-in-time, not a filesystem lock. Snapshot/drift CLI commands, file watching, and historical/staged-content analysis are not implemented. Context scores are ranking signals and token budgets are estimates; architecture and graph coverage are partial. Change reports select Git paths but analyze the current working tree, not the staged index or historical commit contents. New violations are unknown without a compatible, complete architecture baseline.
+## Table of Contents
 
-Stable v1.0.0 requires dedicated, tested support for JavaScript, TypeScript, React, Next.js, Vue.js, Nuxt, NestJS, and Angular. Detection alone is not support. See [roadmap](docs/ROADMAP.md) and [implementation status](IMPLEMENTATION_STATUS.md).
+- [Core Principles](#core-principles)
+- [Implementation Roadmap & Status Matrix](#implementation-roadmap--status-matrix)
+- [Quick Start](#quick-start)
+- [Architecture Presets & Rules](#architecture-presets--rules)
+- [CLI Command Reference](#cli-command-reference)
+- [Persistent Analysis Cache & Trust Model](#persistent-analysis-cache--trust-model)
+- [MCP Server & Agent Integration](#mcp-server--agent-integration)
+- [Monorepo Packages](#monorepo-packages)
+- [Benchmarks & Verification](#benchmarks--verification)
+- [Known Limitations](#known-limitations)
+- [Documentation & ADRs](#documentation--adrs)
 
-## Run locally
+---
 
-Prerequisites: Node.js 22 or newer and pnpm 10.15.1.
+## Core Principles
+
+- **Zero code execution on targets**: Analyzed source files, `package.json` scripts, and third-party modules are never executed or evaluated dynamically. Configurations (`archweave.config.json`) are strictly data-only JSON.
+- **Observation is not enforcement**: Structural pattern recognition (`inspectArchitectureCandidates`) surfaces architectural candidates without imposing rules unless explicitly configured.
+- **Fail closed on uncertainty**: Incomplete inputs (oversized files, unreadable paths, malformed configs, symlink escapes, or truncated traversals) emit explicit `incomplete` diagnostics (`exit 2`) rather than false passing verdicts.
+- **Untrusted cache by design**: Persisted cache artifacts under `.archweave/cache/` treat matching SHA-256 digests as corruption detection only — never as authenticity proof or authorization to bypass rule checks.
+
+---
+
+## Implementation Roadmap & Status Matrix
+
+Every capability below explicitly distinguishes what is usable today from what remains **incomplete** or **not implemented yet**.
+
+| Phase / Area | Feature Set | Current Status | Notes & Boundaries |
+| --- | --- | --- | --- |
+| **Phase 1 — Core Engine** | JS/TS file discovery, nested `.gitignore`, `.env*` & symlink containment, ESM/CJS/type-only edge extraction, partial TypeScript checker references, workspace & `exports`/`outDir` resolution, SHA-256 `GraphSnapshot` & cycle detection | **Preview Implemented** | Complex dynamic imports, unusual `exports` maps, and workspace aliases without matching names remain partial. |
+| **Phase 2 — Governance** | 9 architecture presets, 13 built-in rules (with RE2JS safe naming checks), workspace/package/path overrides, `.archweave/baseline.json` create/compare, CI exit codes (`0`, `1`, `2`) | **Preview Implemented** | Duplicate indistinguishable violation occurrences cannot always be disambiguated after line insertions. |
+| **Phase 3 — Agent Intelligence** | `context`, `suggest-location`, `agents init`/`sync` (`--dry-run`), Git working-tree change selection (`--changed`, `--staged`, `--base`), 21 read-only MCP stdio tools | **In Progress (Preview)** | Git modes select changed paths only and always evaluate the **current working tree** (`accepted: null` without a compatible complete baseline). |
+| **Phase 4.1–4.3 — Session & Incremental Compiler** | Point-in-time `DiscoveryFingerprint`, explicit incomplete `AnalysisInputManifest` (`complete: false`), reverse-dependency invalidation planner, in-memory `oldProgram` syntax reuse for narrow ordinary module edits | **In Progress (Partial)** | Semantic reference extraction, graph building, rules, and baselines always recompute in full; unsupported edits trigger full parse fallback. |
+| **Phase 4.4 — Persistent Cache & Indexing** | `.archweave/cache/` (`metadata.json` + up to 5 retained `generations/*.json`), symlink containment, atomic lock-coordinated writes, `index` / `cache` CLI commands, MCP `get_index_status` & `get_cache_status` | **Implemented (Preview)** | Uses the `recompute-semantic-and-architecture` trust model: verified pre-semantic discovery/workspace/compiler-config/input records reuse across processes; semantic & rule checks recompute from live disk. **Phase 4 is NOT complete.** |
+| **Phase 4 Remaining** | Cross-process semantic/graph caching, `snapshot` / `drift` CLI & MCP workflows, live `watch` mode, staged/historical Git AST analysis | **Not Implemented** | Internal paginated snapshot storage prototype exists in `@archweave/core`, not exposed as CLI/MCP commands yet. |
+| **v1.0.0 Framework Gate** | Dedicated analyzers, entrypoints, enriched graph edges, and rules for **React, Next.js, Vue.js, Nuxt, NestJS, Angular** | **Not Implemented (Detection Only)** | Currently only detects frameworks and exposes adapter contracts. `.vue` SFC parsing, Next.js `"use client"`/`"use server"` boundaries, and NestJS/Angular DI graphs are not built yet. |
+| **Distribution & UI** | Published npm packages & **ArchWeave Studio** visual UI | **Not Implemented** | Package names (`@archweave/*`) are provisional within this monorepo; Studio remains planned. |
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- **Node.js** `>= 22`
+- **pnpm** `10.15.1`
+
+### Build ArchWeave Locally
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
-node packages/cli/dist/index.js check
-node packages/cli/dist/index.js check fixtures/architecture-presets/feature-based --json
-node packages/cli/dist/index.js rules list
-node packages/cli/dist/index.js scan fixtures/monorepo --json
-node packages/cli/dist/index.js context "architecture validation" --json
-node packages/cli/dist/index.js agents sync --dry-run
-node packages/cli/dist/index.js mcp serve .
 ```
 
-Run `pnpm typecheck`, `pnpm lint`, and `pnpm test` for full local verification. Package names are provisional and have not been published to npm.
+### Verify ArchWeave on Its Own Monorepo (Dogfooding)
 
-## Documentation
+```bash
+node packages/cli/dist/index.js check
+```
 
-- [Product](docs/PRODUCT.md), [architecture](docs/ARCHITECTURE.md), [specification](docs/SPECIFICATION.md), and [roadmap](docs/ROADMAP.md)
-- [CLI specification](docs/CLI_SPEC.md), [rule engine](docs/RULE_ENGINE.md), [configuration](docs/CONFIGURATION.md), and [graph schema](docs/GRAPH_SCHEMA.md)
-- [Plugin & adapter API](docs/PLUGIN_API.md), [security](docs/SECURITY.md), [testing](docs/TESTING.md), and [benchmarks](docs/BENCHMARKS.md)
-- [MCP specification](docs/MCP_SPEC.md), [context retrieval](docs/CONTEXT.md), and [agent workflows](docs/AGENTS.md)
-- ADRs: [0001 Adapter Boundary](docs/adr/0001-adapter-boundary.md), [0002 Workspace Evidence](docs/adr/0002-workspace-evidence.md), [0003 Architecture Enforcement & Baselines](docs/adr/0003-architecture-enforcement-and-baselines.md), [0004 Agent Intelligence](docs/adr/0004-agent-intelligence.md), [0005 Analysis Inputs](docs/adr/0005-analysis-inputs.md), [0006 Persistent Analysis Cache](docs/adr/0006-persistent-analysis-cache.md)
+### Run on Your Own Project (Non-Destructive Check First)
+
+```bash
+# 1. Scan & inspect project discovery/structure without modifying files
+node packages/cli/dist/index.js doctor /path/to/your-project
+
+# 2. (Optional) Initialize configuration with an explicit preset
+node packages/cli/dist/index.js init /path/to/your-project --preset feature-based --yes
+
+# 3. Evaluate architecture rules & boundaries
+node packages/cli/dist/index.js check /path/to/your-project
+
+# 4. Freeze existing debt into a baseline and enforce only new violations
+node packages/cli/dist/index.js baseline create /path/to/your-project
+node packages/cli/dist/index.js check /path/to/your-project --baseline
+
+# 5. Build persistent index & verify cross-process cache reuse
+node packages/cli/dist/index.js index /path/to/your-project
+node packages/cli/dist/index.js cache status /path/to/your-project
+```
+
+> **Note for Vite / React apps**: Non-code asset imports such as `.css`, `.svg`, `.png`, or `.json` without bundler/ambient TypeScript resolution currently appear as `Unresolved module` diagnostics in `doctor` (or errors if `no-unresolved-imports` is explicitly enabled) because dedicated bundler/React asset analysis is not implemented yet.
+
+---
+
+## Architecture Presets & Rules
+
+### 9 Supported Presets
+
+| Preset | Typical Structure | Focus |
+| --- | --- | --- |
+| `feature-based` | `app`, `features/*`, `shared` | Isolates vertical feature slices and enforces public entrypoints |
+| `domain-based` | `app`, `domains/*`, `shared`/`kernel` | Separates bounded business domains |
+| `feature-sliced-design` | `app`, `pages`, `widgets`, `features`, `entities`, `shared` | Strict hierarchical FSD layer isolation |
+| `layered` | `presentation`, `application`, `domain`, `infrastructure` | Classical top-down layer dependencies |
+| `clean` | `frameworks`, `adapters`, `use-cases`, `entities` | Dependency rule pointing inward toward entities |
+| `hexagonal` | `adapters`, `application`, `ports`, `domain` | Ports-and-adapters isolation |
+| `atomic-design` | `pages`, `templates`, `organisms`, `molecules`, `atoms` | UI component hierarchy |
+| `type-based` | Role-based directories (`controllers`, `services`, `models`, etc.) | Layer checks by technical role |
+| `custom` | User-defined `modules`, `layers`, `boundaries` | Full manual monorepo/slice rules |
+
+### 13 Built-In Rules
+
+- **Boundaries**: `no-forbidden-imports`, `no-layer-violations`, `no-cross-feature-imports`, `no-cross-domain-imports`, `enforce-public-api`, `no-deep-imports`, `restricted-external-dependencies`
+- **Dependencies & Complexity**: `no-circular-dependencies`, `no-unresolved-imports`, `max-file-dependencies`, `max-module-dependencies`
+- **Naming (RE2JS linear-time safe)**: `file-naming-convention`, `directory-naming-convention`
+
+Example minimal `archweave.config.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "architecture": {
+    "preset": "custom",
+    "modules": {
+      "ui": ["src/ui/**"],
+      "domain": ["src/domain/**"],
+      "infra": ["src/infra/**"]
+    },
+    "boundaries": [
+      { "from": "domain", "disallow": ["ui", "infra"], "message": "Domain must stay independent." }
+    ]
+  },
+  "rules": {
+    "no-circular-dependencies": "error",
+    "no-forbidden-imports": "error",
+    "enforce-public-api": "warn"
+  }
+}
+```
+
+---
+
+## CLI Command Reference
+
+All analysis commands share `@archweave/core` services, emit pure machine-readable JSON on `stdout` when `--json` is passed (errors/notices go to `stderr`), and follow uniform exit codes:
+- `0`: Success (or `--baseline` with zero new blocking violations)
+- `1`: Blocking (`error`) architecture violations detected
+- `2`: Invalid configuration/arguments, missing baseline, unknown rule, unsafe symlinked cache path (`index*`/`cache*`), or incomplete analysis
+
+| Category | Command | Purpose |
+| --- | --- | --- |
+| **Setup & Info** | `init [directory]` | Generate data-only `archweave.config.json` (`--preset`, `-y`/`--yes`/`--non-interactive`, `--json`) |
+| | `doctor [directory]` | Validate config (`--config`), inspect baseline compatibility, discovery, and non-enforced candidate observations |
+| | `rules list` / `rules explain <ruleId>` | List rules (`--category`, `--json`) or inspect rule docs, JSON option schema, and examples |
+| **Graph & Impact** | `scan [directory]` | Full source inventory, symbols, exports, cycles, diagnostics, and persistent cache status (`--json`) |
+| | `graph [directory]` | Emit directed `GraphSnapshot` edges and cycles (`--json`) |
+| | `search <query> [directory]` | Case-insensitive symbol search across discovered sources |
+| | `dependencies <file>` / `dependents <file>` / `impact <file>` | Reachable static dependencies/dependents (`--depth`, `--runtime-only`, `--json`) |
+| **Enforcement** | `check [directory]` | Run rules (`--preset`, `--config`, `--baseline [path]`, `--changed`, `--staged`, `--base <ref>`, `--json`) |
+| | `baseline create [directory]` / `baseline compare [directory]` | Create or diff `.archweave/baseline.json` (`existing`, `new`, `resolved`, `stale`) |
+| **Persistent Cache** | `index [directory]` | Build or update `.archweave/cache/` via `AnalysisSession` |
+| | `index rebuild [directory]` | Safely clear validated cache and force a clean full rebuild |
+| | `index status [directory]` | Inspect cache freshness (`hit`, `partial-hit`, `miss`, `incompatible`, `corrupted`, `unsafe`) without mutating disk |
+| | `cache status [directory]` | Inspect schema/tool versions, disk size limits, retained generations, and trust model |
+| | `cache clear [directory]` | Safely delete only validated `.archweave/cache/` files; preserves `baseline.json`, `snapshots/`, `AGENTS.md`, config, and sources |
+| **Agent & MCP** | `context <query> [directory]` | Deterministic graph-expanded task context (`--max-files`, `--max-tokens`, `--depth 0..5`, `--impact`, `--ranking-weights`) |
+| | `suggest-location [directory]` | Evidence-backed target path candidates (`--package`, `--module`, `--entity-type`, `--name`) |
+| | `agents init` / `agents sync [directory]` | Plan and preview (`--dry-run`) or apply managed sections in `AGENTS.md` and local skills |
+| | `mcp serve [directory]` | Launch local read-only stdio MCP server (`stdout` reserved for MCP protocol) |
+
+> **Not implemented in CLI yet**: `snapshot`, `drift`, and `watch`.
+
+---
+
+## Persistent Analysis Cache & Trust Model
+
+ArchWeave stores persistent cache data under `.archweave/cache/`:
+
+```text
+.archweave/
+├── cache/
+│   ├── metadata.json
+│   └── generations/
+│       └── <generationId>.json   # max 5 retained generations
+├── snapshots/                    # internal prototypes only (preserved by cache clear)
+└── baseline.json                 # user architecture baseline (preserved by cache clear)
+```
+
+### Trust Model: `recompute-semantic-and-architecture`
+
+Persisted cache files are **always treated as untrusted inputs**. A valid SHA-256 `payloadDigest` detects truncation/corruption only — it never authorizes skipping security-critical verification or suppressing architecture violations.
+
+- **Reused Across Separate Processes (Only After Live Filesystem Verification)**:
+  - Compatibility headers (`workspaceId`, `CACHE_SCHEMA_VERSION`, `ARCHWEAVE_ANALYZER_VERSION`, `ARCHWEAVE_TYPESCRIPT_VERSION`, `CACHE_GRAPH_SCHEMA_VERSION`, `configDigest`, `adapterCompatibility`)
+  - `discovery-inventory` (file list, candidates, ignore files verified against live single-pass walk)
+  - `workspace-layout` (manifests verified & parsed directly from verified directories)
+  - `compiler-config-mapping` (`tsconfig.json`/`jsconfig.json` assignments verified without per-file probing)
+  - `input-manifest` (explicitly `complete: false`) and `source-fingerprints` (verified via bounded symlink-safe hashing and positive/negative resolution probes)
+- **Always Recomputed Across Separate Processes**:
+  - Live TypeScript `Program`, `TypeChecker`, and `SourceFile` instances (never serialized to JSON)
+  - Syntax trees, module resolutions, semantic references, graph relationships, architecture classifications, rule evaluations (`check`), and baseline comparisons
+  - Complete source file contents are **never** written into `.archweave/cache/`
+
+### Storage & Safety Bounds
+
+- `2 MiB` max `metadata.json`, `32 MiB` max per-generation record, `64 MiB` max aggregate cache size, `256` max cache directory entries, `5` max retained generations.
+- Strict runtime schema validation (rejects unexpected keys and tampered `inputManifest.complete = true`).
+- `realpathSync.native`, `O_NOFOLLOW`, and ancestor `lstat` symlink checks prevent escapes outside the workspace root.
+- Concurrent processes coordinate via `.publish.lock` (30 s stale timeout) and atomic temp-file (`rename`) writes with `.tmp-<pid>-<uuid>` stale cleanup (60 s).
+- `archweave cache clear` aborts (`exit 2`) if `.archweave/cache` is a symlink or contains unexpected user files.
+
+See [docs/SECURITY.md](docs/SECURITY.md) and [docs/adr/0006-persistent-analysis-cache.md](docs/adr/0006-persistent-analysis-cache.md).
+
+---
+
+## MCP Server & Agent Integration
+
+Register ArchWeave with Codex CLI (after `pnpm build`):
+
+```bash
+codex mcp add archweave -- node "/absolute/path/to/ArchWeave/packages/cli/dist/index.js" mcp serve "/absolute/path/to/workspace"
+codex mcp list
+```
+
+### 21 Registered Read-Only Tools
+
+- **Session & Index Status**: `refresh_project`, `get_project_overview`, `get_index_status`, `get_cache_status`
+- **Workspace & Architecture**: `get_workspace_packages`, `get_frameworks`, `get_architecture`, `get_rules`, `get_violations`, `get_baseline_status`
+- **Symbols, Graph & Impact**: `search_symbols`, `get_symbol`, `get_dependencies`, `get_dependents`, `analyze_impact`, `get_dependency_path`
+- **Agent Guidance & Change Validation**: `get_context_pack`, `get_module_context`, `suggest_file_location`, `get_similar_modules`, `validate_changes`
+
+> **Internal cache writes note**: All 21 tools carry `readOnlyHint: true`, exclude cache-deletion commands, and never modify source files, configuration, or baselines. Running analysis tools through `AnalysisSession` may publish/update validated records in `.archweave/cache/`. `get_index_status` and `get_cache_status` inspect cache state passively without mutating any files.
+
+---
+
+## Monorepo Packages
+
+| Package | Path | Role |
+| --- | --- | --- |
+| `@archweave/core` | [packages/core](packages/core) | Discovery, graph engine, rule engine, baselines, context, Git selection, `AnalysisSession`, persistent cache (strictly independent of CLI & adapters) |
+| `@archweave/language-adapters` | [packages/language-adapters](packages/language-adapters) | Built-in JS/TS and framework adapter registry composition |
+| `@archweave/framework-adapters` | [packages/framework-adapters](packages/framework-adapters) | Framework detection signatures & adapter rule contracts |
+| `@archweave/cli` | [packages/cli](packages/cli) | Commander CLI entrypoint & `--json` / human formatters |
+| `@archweave/mcp` | [packages/mcp](packages/mcp) | Read-only stdio MCP server with bounded projections & sensitive-path redaction |
+
+---
+
+## Benchmarks & Verification
+
+Full local verification (Windows x64, Node `v22.18.0`, pnpm `10.15.1`):
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+pnpm typecheck
+pnpm lint        # Biome check across 183 files: 0 errors, 0 warnings
+pnpm test        # 37 test files passed (202 tests passed)
+node packages/cli/dist/index.js check
+```
+
+### Phase 4.4 Persistent Cache Cross-Process Benchmark Summary
+
+Measured in separate Node child processes across 120-source and 1,000-source synthetic 8-package TypeScript workspaces (3 runs each, `equivalentToFullAnalysis: true` in every scenario — full results in [measurement-phase44-win32.json](benchmarks/persistent-cache/measurement-phase44-win32.json)):
+
+| Fixture Size | Scenario | Median Session Time | Reused Inputs | Invalidated Inputs | Recomputed Inputs | Cache Size |
+| --- | --- | --- | --- | --- | --- | --- |
+| **120 sources** | Cold without cache (`disabled`) | `447.26 ms` | `0` | `0` | `120` | `0 B` |
+| **120 sources** | Valid persistent cache (`hit`) | `457.87 ms` | `173` | `0` | `173` | `115,985 B` |
+| **120 sources** | Partial invalidation (`partial-hit`) | `537.96 ms` | `159` | `14` | `173` | `231,603 B` |
+| **1,000 sources** | Cold without cache (`disabled`) | `2,216.58 ms` | `0` | `0` | `1,000` | `0 B` |
+| **1,000 sources** | Valid persistent cache (`hit`) | `2,359.89 ms` | `1,053` | `0` | `1,053` | `870,953 B` |
+| **1,000 sources** | Partial invalidation (`partial-hit`) | `2,284.05 ms` | `929` | `124` | `1,053` | `1,741,539 B` |
+
+> **Honest measurement interpretation**: Under `recompute-semantic-and-architecture`, separate OS processes intentionally recompute TypeScript compilation, semantic references, graphs, and architecture rules rather than trusting serialized semantic records from disk. Consequently, warm cross-process runs remain near parity with cold latency while eliminating redundant discovery walks/config probes and verifying input integrity deterministically. These synthetic benchmarks do not claim general real-world speedups.
+
+---
+
+## Known Limitations
+
+- **Framework support is incomplete before `v1.0.0`**: React, Next.js, Vue.js, Nuxt, NestJS, and Angular have detection and adapter contracts only; `.vue` SFCs are not parsed, and dedicated framework semantics/rules remain open.
+- **Persistent semantic reuse across processes is not implemented**: Cross-process runs reuse verified pre-semantic records (`discovery`, `workspace`, `compiler-config-mapping`, `input-manifest`, `source-fingerprints`), while semantic and rule evaluation always rerun from live files.
+- **Point-in-time verification**: Freshness and cache verification are bounded point-in-time checks (`2 MiB`/file, `100,000` entries, depth `64`, `256 MiB` fingerprint budget), not an atomic OS filesystem lock against concurrent external mutations.
+- **Git validation evaluates current working tree**: `--changed`, `--staged`, and `--base` select paths from Git, but rule checking runs against current disk contents; `accepted` becomes `null` for deleted, renamed-from, redacted, or uncovered paths without a compatible complete baseline.
+- **Pending tools**: `snapshot`, `drift`, `watch`, and ArchWeave Studio are not implemented.
+
+---
+
+## Documentation & ADRs
+
+- **Specifications & Status**: [Implementation Status](IMPLEMENTATION_STATUS.md) · [Roadmap](docs/ROADMAP.md) · [Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Specification](docs/SPECIFICATION.md)
+- **Reference Guides**: [CLI Spec](docs/CLI_SPEC.md) · [Configuration](docs/CONFIGURATION.md) · [Rule Engine](docs/RULE_ENGINE.md) · [Graph Schema](docs/GRAPH_SCHEMA.md) · [Plugin & Adapter API](docs/PLUGIN_API.md)
+- **Security, Context & MCP**: [Security](docs/SECURITY.md) · [MCP Spec](docs/MCP_SPEC.md) · [Context Retrieval](docs/CONTEXT.md) · [Agent Workflows](docs/AGENTS.md) · [Testing](docs/TESTING.md) · [Benchmarks](docs/BENCHMARKS.md)
+- **ADRs**:
+  - [0001 Adapter Boundary](docs/adr/0001-adapter-boundary.md)
+  - [0002 Workspace Evidence](docs/adr/0002-workspace-evidence.md)
+  - [0003 Architecture Enforcement & Baselines](docs/adr/0003-architecture-enforcement-and-baselines.md)
+  - [0004 Agent Intelligence](docs/adr/0004-agent-intelligence.md)
+  - [0005 Analysis Inputs](docs/adr/0005-analysis-inputs.md)
+  - [0006 Persistent Analysis Cache](docs/adr/0006-persistent-analysis-cache.md)
 
 Licensed under the [MIT License](LICENSE).
