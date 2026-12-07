@@ -2,6 +2,8 @@ import path from 'node:path';
 import type { InputTracker } from './input-tracking.js';
 import type { CompilerSourceCache } from './parser/source-cache.js';
 import type { TimingCollector } from './performance.js';
+import type { AnalysisProgressCallback } from './contracts/index.js';
+import { emitProgress } from './progress.js';
 import {
   analyzeProject,
   findCycles,
@@ -242,6 +244,7 @@ export interface CheckWorkspaceOptions extends AnalyzeWorkspaceOptions {
   preset?: ArchitecturePreset;
   useBaseline?: boolean;
   baselineFile?: string;
+  onProgress?: AnalysisProgressCallback;
 }
 
 export interface WorkspaceCheckReport {
@@ -270,6 +273,12 @@ export async function checkWorkspace(
     options.adapterRegistry ?? new FrameworkAdapterRegistry();
   const ruleRegistry =
     options.ruleRegistry ?? createDefaultRuleRegistry(adapterRegistry);
+  const onProgress = options.onProgress;
+  emitProgress(onProgress, {
+    type: 'stage-start',
+    stage: 'workspace-discovery',
+    message: 'Discovering workspace and configuration',
+  });
   tracker?.observe(
     path.resolve(root, options.configFile ?? 'archweave.config.json'),
     true,
@@ -295,18 +304,42 @@ export async function checkWorkspace(
     tracker,
     sourceCache,
     options.timings,
-    hints,
+    {
+      ...hints,
+      ...(onProgress ? { onProgress } : {}),
+      completeDiscoveryStage: true,
+    },
   );
+  emitProgress(onProgress, {
+    type: 'stage-start',
+    stage: 'dependency-resolution',
+    message: 'Resolving workspace dependencies and adapters',
+  });
   const analysis = buildProjectAnalysisFromWorkspace(
     workspace,
     rawAnalysis,
     adapterRegistry,
   );
+  emitProgress(onProgress, {
+    type: 'stage-complete',
+    stage: 'dependency-resolution',
+    message: `Resolved ${analysis.edges.length} dependency edge(s)`,
+  });
+  emitProgress(onProgress, {
+    type: 'stage-start',
+    stage: 'graph-construction',
+    message: 'Constructing dependency graph',
+  });
   const graph = options.timings
     ? options.timings.measure('graphConstruction', () =>
         buildWorkspaceGraph(analysis),
       )
     : buildWorkspaceGraph(analysis);
+  emitProgress(onProgress, {
+    type: 'stage-complete',
+    stage: 'graph-construction',
+    message: `Built graph (${graph.nodes.length} nodes, ${graph.edges.length} edges)`,
+  });
   const effectiveConfig: ProjectConfig = options.preset
     ? {
         ...(config ?? { schemaVersion: 1 }),
@@ -325,6 +358,7 @@ export async function checkWorkspace(
       config: effectiveConfig,
       registry: ruleRegistry,
       ...(options.timings ? { timings: options.timings } : {}),
+      ...(onProgress ? { onProgress } : {}),
     });
   const check = options.timings
     ? options.timings.measure('ruleEvaluationAndClassification', evaluate)

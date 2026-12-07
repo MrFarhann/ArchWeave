@@ -36,3 +36,20 @@ export function percentile(values, p) {
   const ordered = [...values].sort((a, b) => a - b);
   return ordered[Math.max(0, Math.ceil(p * ordered.length) - 1)];
 }
+
+/** Deterministic chars/4 token estimation heuristic; not a model tokenizer count. */
+export function estimateTokensHeuristic(chars) {
+  if (!Number.isSafeInteger(chars) || chars < 0)
+    throw new Error('chars must be a non-negative safe integer');
+  return Math.ceil(chars / 4);
+}
+
+/** Measure JSON payload size in bytes, chars, and deterministic heuristic tokens. */
+export function measureContextPayload(value) {
+  const json = JSON.stringify(value);
+  return {
+    chars: json.length,
+    bytes: Buffer.byteLength(json, 'utf8'),
+    estimatedTokensHeuristic: estimateTokensHeuristic(json.length),
+  };
+}

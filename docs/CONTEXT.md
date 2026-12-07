@@ -1,9 +1,33 @@
 # Context retrieval
 
-`archweave context <query> [directory]` ranks discovered files using deterministic path and symbol matches, explicit targets in the core API, confirmed static dependencies, optional dependents, and filename-based test matches. Results contain reasons, scores, source symbol locations, package and architecture classifications, internal/public API status, effective rule severities including disabled rules, applicable file-naming metadata, and selected configured boundary constraints. Summaries of relevant packages, classified modules, related test files, and potentially affected modules are derived from selected files; affected modules additionally require a resolved static-dependent relationship. They contain metadata rather than source text. `--max-files`, `--max-tokens`, and `--impact` bound or enrich the CLI result. Optional `--ranking-weights` accepts a JSON object of integer signal weights from 0 to 1000; the core API and MCP `get_context_pack` also accept `rankingWeights`. Unspecified weights use defaults, and explicit target files remain first.
+`archweave context <query> [directory]` ranks discovered files deterministically using explicit target files, path/basename signals, architecture slice labels, symbol matches, resolved static dependencies, optional dependents, and filename-based test matches. It never returns source file contents or executes project code.
 
-Scores are ranking signals, not probabilities. The token figure is an estimate based on serialized response length, not a model-specific tokenizer; result truncation is reported. Related tests are selected by heuristic evidence and may be missing or unrelated. The graph and compiler analysis are partial. Context summarizes selected active forbidden-import, layer, feature, domain, and external dependency policies and their applicable option exceptions, rather than every applicable rule; custom rule messages are omitted. Naming details cover selected file rules only; directory naming and custom pattern values are omitted. Check the configuration and analysis diagnostics directly before acting.
+## Profiles and Budgets
 
-The core request and MCP `get_context_pack` accept `traversalDepth` from 0 to 5 (default 1); the CLI exposes the same setting as `--depth`. Depth 0 disables dependency and dependent graph expansion; explicit targets, lexical matches, and filename-based test matches remain. Higher depths follow resolved static relationships breadth-first, with dependent expansion controlled by `includeImpact` in the API or `--impact` in the CLI. The CLI does not include dependents by default; MCP's `get_context_pack` does. Multi-hop expansion is cycle-safe and limited to 10,000 visited files per direction; exceeding the limit marks the bundle truncated and adds a limitation. One-hop expansion retains its existing behavior and is not subject to that multi-hop node cap. Graph reachability remains partial static evidence, not guaranteed runtime impact.
+Core `buildContext` and CLI/MCP surfaces support explicit **detail profiles** (`profile: 'compact' | 'standard' | 'detailed'`, CLI `--profile <profile>`, MCP `get_context_pack`/`get_module_context`):
 
-`suggest-location` and MCP's `suggest_file_location` and `get_similar_modules` use existing structural evidence; a suggestion does not create a file or guarantee policy compliance. No embeddings, remote model, or external service is required.
+| Profile | `maxFiles` | `maxTokens` Budget (Heuristic) | `traversalDepth` | `includeTests` Default | `effectiveRules` | `relevanceReason` & `score` | Static `limitations` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **`compact`** | `6` | `1,500` | `1` | `false` | Omitted (`false`; boundary constraints still summarized) | Omitted (`false`) | Warning-only (omits static disclaimers unless incomplete/truncated) |
+| **`standard`** | `12` | `4,000` | `1` (`2` for dependency investigation) | `true` | Active rules only (`severity !== 'off'`) | `relevanceReason` kept, `score` omitted | Warning-only |
+| **`detailed`** | `20` | `8,000` | `2` | `true` | All rules including `'off'` overrides | Both kept | Static + warning limitations |
+
+When `profile` is omitted in direct `@archweave/core` calls, `buildContext` preserves full backward-compatible Phase 3 fields and defaults (`maxFiles=12`, `maxTokens=4000`, `includeTests=true`, `includeImpact=false` unless requested or overridden by explicit `taskKind`). Note that `compact` omits repetitive `effectiveRules`, empty `namingConventions`, `score`, `relevanceReason`, and static disclaimers, while always retaining compact `boundaryConstraints`, `violations`, and incomplete/truncation warnings.
+
+## Task-Oriented Ranking (`taskKind`)
+
+Callers can pass `taskKind` (`--task` in CLI, `taskKind` in `get_context_pack` / `ContextRetrievalRequest`): `auto` (default), `edit`, `add-feature`, `refactor`, `fix-violation`, or `investigate-dependency`. Under `auto`, `buildContext` classifies task intent deterministically from query keywords (for example `"fix ... violation"`, `"refactor ..."`, `"dependents/impact/trace"`, `"add/create ... feature"`).
+
+- **`fix-violation`**: boosts discovered files carrying active rule findings in the current check report.
+- **`refactor`**: defaults `includeImpact: true`, prioritizes public API entrypoints and direct callers of explicit targets.
+- **`investigate-dependency`**: defaults `includeImpact: true` and `traversalDepth: 2` (except under `compact`), boosting direct callers of explicit target files.
+- **`add-feature`**: boosts non-test public API barrels (`index.*`) within matching modules/features/domains.
+- **Signal hygiene**: natural-language English stopwords (`in`, `of`, `and`, `for`, `the`, etc.) are ignored during substring matching when substantive query terms exist; non-matching directory hits in `__tests__`/`*.test.*` files are attenuated unless the query requests tests, reducing test-file displacement of direct code dependencies. Zero `rankingWeights` always yields `files: []`.
+
+## Token Estimation and Caveats
+
+Every `BuiltContextBundle` reports both `estimatedTokens` (`Math.ceil(JSON.stringify(result).length / 4)`) and `tokenEstimate: { estimatedTokens, budgetTokens, chars, bytes, method: 'json-chars-div-4-heuristic' }`. The figure uses the deterministic UTF-16 character length divided by 4 heuristic — it is **not** a model-specific BPE tokenizer count. Results are explicitly marked `truncated: true` if file count, character/token budget, or the 10,000-node per-direction multi-hop graph cap is hit.
+
+Scores are deterministic ranking signals, not probabilities. Related tests are selected by heuristic filename matching and may be absent or noisy. Static graph and compiler analysis remain partial; custom rule regexes and configuration prose are omitted.
+
+`suggest-location` and MCP's `suggest_file_location` and `get_similar_modules` use existing structural evidence; a suggestion does not create a file or guarantee policy compliance. No embeddings, remote model, or external service are used.

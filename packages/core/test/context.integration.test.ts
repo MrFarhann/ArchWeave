@@ -641,4 +641,105 @@ describe('agent context retrieval', () => {
       'Graph expansion stopped after 10000 nodes; results may be incomplete.',
     );
   });
+
+  it('supports compact, standard, and detailed context profiles with coherent token estimates', async () => {
+    const root = fixture();
+    const report = await checkWorkspace(root);
+
+    const compact = buildContext(report, {
+      root,
+      query: 'refund',
+      profile: 'compact',
+    });
+    const standard = buildContext(report, {
+      root,
+      query: 'refund',
+      profile: 'standard',
+    });
+    const detailed = buildContext(report, {
+      root,
+      query: 'refund',
+      profile: 'detailed',
+    });
+
+    expect(compact.profile).toBe('compact');
+    expect(compact.taskKind).toBe('edit');
+    expect(compact.tokenEstimate).toEqual({
+      estimatedTokens: compact.estimatedTokens,
+      budgetTokens: 1500,
+      chars: JSON.stringify(compact).length,
+      bytes: Buffer.byteLength(JSON.stringify(compact), 'utf8'),
+      method: 'json-chars-div-4-heuristic',
+    });
+    expect(compact.estimatedTokens).toBeLessThanOrEqual(1500);
+    expect(compact.files.every((entry) => entry.score === undefined)).toBe(
+      true,
+    );
+    expect(
+      compact.files.every((entry) => entry.relevanceReason === undefined),
+    ).toBe(true);
+    expect(
+      compact.files.every((entry) => entry.effectiveRules === undefined),
+    ).toBe(true);
+    expect(compact.boundaryConstraints.length).toBeGreaterThan(0);
+    expect(compact.limitations).toEqual([]);
+
+    expect(standard.profile).toBe('standard');
+    expect(standard.tokenEstimate.budgetTokens).toBe(4000);
+    expect(
+      standard.files.every(
+        (entry) => typeof entry.relevanceReason === 'string',
+      ),
+    ).toBe(true);
+    expect(standard.files.every((entry) => entry.score === undefined)).toBe(
+      true,
+    );
+    expect(
+      standard.files.every((entry) =>
+        (entry.effectiveRules ?? []).every((rule) => rule.severity !== 'off'),
+      ),
+    ).toBe(true);
+    expect(standard.limitations).toEqual([]);
+
+    expect(detailed.profile).toBe('detailed');
+    expect(detailed.tokenEstimate.budgetTokens).toBe(8000);
+    expect(
+      detailed.files.every((entry) => typeof entry.score === 'number'),
+    ).toBe(true);
+    expect(detailed.limitations.length).toBeGreaterThanOrEqual(3);
+    expect(compact.tokenEstimate.bytes).toBeLessThan(
+      standard.tokenEstimate.bytes,
+    );
+    expect(standard.tokenEstimate.bytes).toBeLessThan(
+      detailed.tokenEstimate.bytes,
+    );
+  });
+
+  it('adapts retrieval signals and defaults by taskKind without losing constraints', async () => {
+    const root = fixture();
+    const report = await checkWorkspace(root);
+
+    const depTask = buildContext(report, {
+      root,
+      targetFiles: ['packages/app/src/shared/payment.ts'],
+      profile: 'standard',
+      taskKind: 'investigate-dependency',
+    });
+    expect(depTask.taskKind).toBe('investigate-dependency');
+    expect(
+      depTask.files.some(
+        (entry) => entry.file === 'packages/app/src/feature/refund.ts',
+      ),
+    ).toBe(true);
+
+    const fixTask = buildContext(report, {
+      root,
+      query: 'fix boundary violation in refund',
+      profile: 'compact',
+    });
+    expect(fixTask.taskKind).toBe('fix-violation');
+    expect(fixTask.files[0]?.file).toBe('packages/app/src/feature/refund.ts');
+    expect(fixTask.violations.length).toBeGreaterThan(0);
+    expect(fixTask.boundaryConstraints.length).toBeGreaterThan(0);
+  });
 });

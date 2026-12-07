@@ -1,0 +1,117 @@
+{
+  "methodology": "Matrix across MCP detail levels and tool profiles vs pre-Phase-5 baseline (chars/4 heuristic; not an exact model tokenizer).",
+  "baselineFile": "baseline-before-win32.json",
+  "baselineSummary": {
+    "toolCount": 21,
+    "totalDefinitionBytes": 11293,
+    "definitionTokensHeuristic": 2824,
+    "callCount": 22,
+    "totalStructuredBytes": 75957,
+    "totalWireBytes": 160110,
+    "meanStructuredBytes": 3453,
+    "maxStructuredBytes": 11389,
+    "totalEstimatedContextTokensHeuristic": 18999
+  },
+  "modes": {
+    "standard-all": {
+      "toolCount": 21,
+      "totalDefinitionBytes": 11031,
+      "definitionTokensHeuristic": 2758,
+      "callCount": 22,
+      "totalStructuredBytes": 38306,
+      "totalWireBytes": 81760,
+      "meanStructuredBytes": 1741,
+      "maxStructuredBytes": 9368,
+      "totalEstimatedContextTokensHeuristic": 9584,
+      "meanEstimatedContextTokensHeuristic": 436,
+      "deltaVsBaseline": {
+        "definitionBytesDelta": -262,
+        "definitionBytesPct": -2.3,
+        "structuredBytesDelta": -37651,
+        "structuredBytesPct": -49.6,
+        "estimatedContextTokensDelta": -9415,
+        "estimatedContextTokensPct": -49.6
+      }
+    },
+    "compact-all": {
+      "toolCount": 21,
+      "totalDefinitionBytes": 11031,
+      "definitionTokensHeuristic": 2758,
+      "callCount": 22,
+      "totalStructuredBytes": 23829,
+      "totalWireBytes": 51546,
+      "meanStructuredBytes": 1083,
+      "maxStructuredBytes": 4019,
+      "totalEstimatedContextTokensHeuristic": 5965,
+      "meanEstimatedContextTokensHeuristic": 271,
+      "deltaVsBaseline": {
+        "definitionBytesDelta": -262,
+        "definitionBytesPct": -2.3,
+        "structuredBytesDelta": -52128,
+        "structuredBytesPct": -68.6,
+        "estimatedContextTokensDelta": -13034,
+        "estimatedContextTokensPct": -68.6
+      }
+    },
+    "detailed-all": {
+      "toolCount": 21,
+      "totalDefinitionBytes": 11031,
+      "definitionTokensHeuristic": 2758,
+      "callCount": 22,
+      "totalStructuredBytes": 81140,
+      "totalWireBytes": 171098,
+      "meanStructuredBytes": 3688,
+      "maxStructuredBytes": 13704,
+      "totalEstimatedContextTokensHeuristic": 20293,
+      "meanEstimatedContextTokensHeuristic": 922,
+      "deltaVsBaseline": {
+        "definitionBytesDelta": -262,
+        "definitionBytesPct": -2.3,
+        "structuredBytesDelta": 5183,
+        "structuredBytesPct": 6.8,
+        "estimatedContextTokensDelta": 1294,
+        "estimatedContextTokensPct": 6.8
+      }
+    },
+    "standard-core": {
+      "toolCount": 11,
+      "totalDefinitionBytes": 6235,
+      "definitionTokensHeuristic": 1559,
+      "callCount": 12,
+      "totalStructuredBytes": 22976,
+      "totalWireBytes": 48916,
+      "meanStructuredBytes": 1915,
+      "maxStructuredBytes": 9368,
+      "totalEstimatedContextTokensHeuristic": 5748,
+      "meanEstimatedContextTokensHeuristic": 479,
+      "deltaVsBaseline": {
+        "definitionBytesDelta": -5058,
+        "definitionBytesPct": -44.8,
+        "structuredBytesDelta": -52981,
+        "structuredBytesPct": -69.8,
+        "estimatedContextTokensDelta": -13251,
+        "estimatedContextTokensPct": -69.7
+      }
+    },
+    "compact-core": {
+      "toolCount": 11,
+      "totalDefinitionBytes": 6235,
+      "definitionTokensHeuristic": 1559,
+      "callCount": 12,
+      "totalStructuredBytes": 14297,
+      "totalWireBytes": 30780,
+      "meanStructuredBytes": 1191,
+      "maxStructuredBytes": 4019,
+      "totalEstimatedContextTokensHeuristic": 3578,
+      "meanEstimatedContextTokensHeuristic": 298,
+      "deltaVsBaseline": {
+        "definitionBytesDelta": -5058,
+        "definitionBytesPct": -44.8,
+        "structuredBytesDelta": -61660,
+        "structuredBytesPct": -81.2,
+        "estimatedContextTokensDelta": -15421,
+        "estimatedContextTokensPct": -81.2
+      }
+    }
+  }
+}

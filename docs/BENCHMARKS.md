@@ -26,3 +26,41 @@ The [persistent cache benchmark](../benchmarks/persistent-cache/README.md) measu
   - Corrupted recovery (`corrupted`): median session **2,500.16 ms**, subprocess **2,944.92 ms**, 0 reused / 1,012 recomputed, latest generation **870,953 B** (disk **2,611,303 B**).
 
 Because `recompute-semantic-and-architecture` always recomputes TypeScript compilation, dependency graphs, and architecture rule checks from live source files across separate OS processes rather than trusting serialized semantic records from disk, warm persistent cache hits achieve near-parity latency with uncached full analysis (+10.6 ms at 120 sources, +143.3 ms at 1,000 sources) while safely reusing verified discovery, workspace layout, compiler-config mappings, and input fingerprints (`173` inputs at 120 sources; `1,053` inputs at 1,000 sources) under strict bounded storage (`< 1 MiB` per 1,000-source generation). These synthetic local runs do not establish general real-world speedup.
+
+## Phase 5 MCP Token Efficiency & Context Retrieval Benchmarks
+
+> **Token measurement note**: JSON payload sizes are measured directly in UTF-8 bytes and UTF-16 character counts. Estimated token figures use the deterministic heuristic `Math.ceil(chars / 4)`, not an exact model-specific BPE tokenizer. Wire totals (`totalWireBytes`) include both `structuredContent` and the compatibility JSON `content[0].text` block. Single-representation context estimates reflect one copy injected into model context.
+
+### MCP Tool Definitions & Response Payloads (`after-matrix-win32.json`)
+
+Measured via stdio against `@modelcontextprotocol/server@2.4.0` on the 15-file synthetic TypeScript fixture with Git history, `.archweave/baseline.json`, a rule violation, and a working-tree modification ([after-matrix-win32.json](../benchmarks/mcp-tokens/after-matrix-win32.json) vs pre-Phase-5 [baseline-before-win32.json](../benchmarks/mcp-tokens/baseline-before-win32.json)):
+
+| Configuration | Tools (`list`) | Definition Size | Calls | Structured Bytes | Wire Bytes | Mean / Max Structured | Heuristic Context Tokens | Delta vs Baseline |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Pre-Phase-5 baseline** | `21` | `11,293 B` (`~2,824`) | `22` | `75,957 B` | `160,110 B` | `3,453 B` / `11,389 B` | `~18,999` | `—` |
+| **`standard-all` (default)** | `21` | `11,031 B` (`~2,758`, `-2.3%`) | `22` | `38,306 B` | `81,760 B` | `1,741 B` / `9,368 B` | `~9,584` | **`-49.6%` response bytes** |
+| **`compact-all`** | `21` | `11,031 B` (`~2,758`, `-2.3%`) | `22` | `23,829 B` | `51,546 B` | `1,083 B` / `4,019 B` | `~5,965` | **`-68.6%` response bytes** |
+| **`detailed-all`** | `21` | `11,031 B` (`~2,758`, `-2.3%`) | `22` | `81,140 B` | `171,098 B` | `3,688 B` / `13,704 B` | `~20,293` | `+6.8%` (expanded schemas/rules) |
+| **`standard-core` (`--tool-profile core`)** | `11` | `6,235 B` (`~1,559`, **`-44.8%`**) | `12` | `22,976 B` | `48,916 B` | `1,915 B` / `9,368 B` | `~5,748` | **`-44.8%` defs / `-69.8%` suite struct** |
+| **`compact-core` (`--tool-profile core`)** | `11` | `6,235 B` (`~1,559`, **`-44.8%`**) | `12` | `14,297 B` | `30,780 B` | `1,191 B` / `4,019 B` | `~3,578` | **`-44.8%` defs / `-81.2%` suite struct** |
+
+### Context Retrieval Profile Matrix (3 iterations, Windows x64, Node `v22.18.0`)
+
+Reproducible with `node benchmarks/context-retrieval/run.mjs --k 5 --iterations 3 --matrix --tasks tasks.json` ([phase5-curated-matrix-win32.json](../benchmarks/context-retrieval/phase5-curated-matrix-win32.json)) and `--tasks realistic-tasks.json` ([phase5-realistic-matrix-win32.json](../benchmarks/context-retrieval/phase5-realistic-matrix-win32.json)):
+
+- **Curated 6-task suite (`tasks.json`)**:
+  - Pre-Phase-5 baseline (`k=5`): `precision@5 = 0.600`, `recall@5 = 0.917`, `meanBytes = 5,963.17 B`.
+  - `legacy-baseline-params` (after ranking/test-attenuation fixes): `precision@5 = 0.667`, **`recall@5 = 1.000`**, `truncationRate = 0.833`, `meanBytes = 5,868.17 B` (`~1,467` heuristic tokens), `p50/p95 = 0.85/1.47 ms`.
+  - `profile-compact`: `precision@5 = 0.467`, `recall@5 = 0.667` (tests omitted by default), `truncationRate = 0`, `meanBytes = 2,448 B` (`~612` heuristic tokens, **-58.3% vs `legacy`**), `p50/p95 = 0.49/1.07 ms`.
+  - `profile-standard`: `precision@5 = 0.633`, `recall@5 = 0.958`, `truncationRate = 0`, `meanBytes = 5,953.33 B` (`~1,489` heuristic tokens), `p50/p95 = 0.60/1.18 ms`.
+  - `profile-detailed`: `precision@5 = 0.667`, `recall@5 = 1.000`, `truncationRate = 0`, `meanBytes = 9,288.50 B` (`~2,323` heuristic tokens), `p50/p95 = 0.95/1.56 ms`.
+  - `minimal-metadata` (`includeReasons/Scores/EffectiveRules/Limitations = false`): `precision@5 = 0.667`, `recall@5 = 1.000`, `meanBytes = 3,393.83 B` (`~849` heuristic tokens, **-42.2% vs `legacy`**).
+- **Realistic 7-scenario coding-agent suite (`realistic-tasks.json`)**:
+  - `legacy-baseline-params`: `precision@5 = 0.571`, `recall@5 = 0.952`, `truncationRate = 0.714`, `meanBytes = 5,902.29 B` (`~1,476` heuristic tokens), `p50/p95 = 0.82/1.32 ms`.
+  - `profile-compact`: `precision@5 = 0.571`, `recall@5 = 0.929`, `truncationRate = 0.286`, `meanBytes = 2,979.57 B` (`~745` heuristic tokens, **-49.5% vs `legacy`**), `p50/p95 = 0.55/0.74 ms`.
+  - `profile-standard`: **`precision@5 = 0.600`**, **`recall@5 = 1.000`**, `truncationRate = 0.143`, `meanBytes = 8,399.43 B` (`~2,100` heuristic tokens), `p50/p95 = 0.99/1.23 ms`.
+  - `profile-detailed`: `precision@5 = 0.571`, `recall@5 = 0.952`, `truncationRate = 0`, `meanBytes = 11,079.14 B` (`~2,770` heuristic tokens), `p50/p95 = 1.22/1.65 ms`.
+  - `tests-off-impact-off`: `precision@5 = 0.486`, `recall@5 = 0.798`, `meanBytes = 4,358.71 B` (`~1,090` heuristic tokens).
+  - `minimal-metadata`: `precision@5 = 0.571`, `recall@5 = 0.952`, `meanBytes = 3,524.00 B` (`~881` heuristic tokens, **-40.3% vs `legacy`**).
+
+In every configuration above, `taskCoverage = 1.0` and `constraintRecall = 1.0` remained intact. These small curated synthetic benchmarks do not represent general large-repository workloads.

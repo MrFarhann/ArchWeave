@@ -1,15 +1,21 @@
 # Context retrieval benchmark
 
-This small synthetic benchmark uses six manually curated tasks for authentication, payments, refunds, a shared utility, a service, and a cross-feature boundary. Expected files and constraint substrings are judgments encoded in `tasks.json`, not exhaustive ground truth. The fixture is analyzed statically; its code and dependencies are not executed or installed.
+This synthetic benchmark evaluates `@archweave/core` `buildContext` over the curated 15-file TypeScript fixture (`benchmarks/context-retrieval/fixture`). It includes:
 
-From the repository root:
+- [tasks.json](tasks.json): the original 6 curated queries (authentication, payment, refund, shared-utility, service, cross-feature-boundary).
+- [realistic-tasks.json](realistic-tasks.json): 7 task-oriented coding-agent scenarios (`edit`, `add-feature`, `refactor`, `public-api-impact`, `fix-violation`, `investigate-dependency`, `update-refund-tests`).
+
+Expected files and constraint substrings are curated fixture judgments, not universal ground truth. The fixture is analyzed statically; source code and dependencies are never executed or installed.
+
+From the repository root after `pnpm build`:
 
 ```bash
-pnpm build
 node benchmarks/context-retrieval/run.mjs --k 5 --iterations 3
+node benchmarks/context-retrieval/run.mjs --k 5 --iterations 3 --matrix --tasks tasks.json
+node benchmarks/context-retrieval/run.mjs --k 5 --iterations 3 --matrix --tasks realistic-tasks.json
 pnpm exec vitest run benchmarks/context-retrieval/metrics.test.mjs
 ```
 
-The runner prints JSON. It analyzes the fixture once, performs an unmeasured warmup per task, and measures each subsequent call to `buildContext` using `performance.now()`. It reports environment information, the single analysis duration, p50/p95 warm retrieval latency, returned JSON bytes, per-task and mean precision/recall at K, the fraction of tasks retrieving at least one expected file, and recall for curated constraint substrings. Precision divides by K even when fewer than K files are returned. `maxFiles` is K, `maxTokens` is 32000, and tests/impact are included.
+The runner analyzes the fixture once, runs one unmeasured warmup per task/configuration, and records p50/p95 warm latency (`performance.now()`), UTF-8 payload bytes, character length, deterministic `chars / 4` heuristic token estimates, truncation rate, precision@K, recall@K, task coverage, and curated constraint recall. `--matrix` compares legacy defaults, `compact` / `standard` / `detailed` profiles, `includeTests`/`includeImpact` toggles, and omitted metadata (`includeReasons`, `includeScores`, `includeEffectiveRules`, `includeLimitations`).
 
-This is a small, synthetic, non-independent benchmark, not a claim of real-world retrieval quality, latency, or statistical significance. Timings vary by host and workload. Expand and review the manually labeled tasks and include representative projects before drawing broader conclusions. There is no baseline model or external service.
+These small synthetic measurements do not establish real-world retrieval quality or statistical significance.

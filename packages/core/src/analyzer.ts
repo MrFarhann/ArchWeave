@@ -22,6 +22,8 @@ import type { CompilerSourceCache } from './parser/source-cache.js';
 import { parseSource } from './parser/parse-source.js';
 import { collectReferences } from './semantic/references.js';
 import type { TimingCollector } from './performance.js';
+import type { AnalysisProgressCallback } from './contracts/index.js';
+import { emitProgress, progressStep } from './progress.js';
 
 export type {
   AnalysisDiagnostic,
@@ -43,6 +45,8 @@ export interface AnalyzeProjectHints {
   readonly onCompilerGroups?: (
     groups: ReadonlyMap<string, readonly string[]>,
   ) => void;
+  readonly onProgress?: AnalysisProgressCallback;
+  readonly completeDiscoveryStage?: boolean;
 }
 
 /** Analyze source without executing project code or reading outside the workspace. */
@@ -62,6 +66,22 @@ export function analyzeProject(
   const { root, files, candidateFiles } = timings
     ? timings.measure('sourceDiscovery', discover)
     : discover();
+  if (hints?.completeDiscoveryStage) {
+    emitProgress(hints.onProgress, {
+      type: 'stage-complete',
+      stage: 'workspace-discovery',
+      message: `Discovered ${files.length} source file(s)`,
+    });
+  }
+  const onProgress = hints?.onProgress;
+  emitProgress(onProgress, {
+    type: 'stage-start',
+    stage: 'source-parsing',
+    message: `Parsing ${files.length} source file(s)`,
+  });
+  const totalFiles = files.length;
+  const step = progressStep(totalFiles);
+  let completedFiles = 0;
   const edges: AnalysisEdge[] = [];
   const symbols: AnalysisSymbol[] = [];
   const exports: AnalysisExport[] = [];
@@ -147,8 +167,27 @@ export function analyzeProject(
           : refs()),
       );
       sourceCache?.recordReanalysis(path.join(root, file));
+      completedFiles += 1;
+      if (
+        completedFiles === 1 ||
+        completedFiles === totalFiles ||
+        completedFiles % step === 0
+      ) {
+        emitProgress(onProgress, {
+          type: 'progress',
+          stage: 'source-parsing',
+          completed: completedFiles,
+          total: totalFiles,
+          message: `Parsed ${completedFiles}/${totalFiles} source file(s)`,
+        });
+      }
     }
   }
+  emitProgress(onProgress, {
+    type: 'stage-complete',
+    stage: 'source-parsing',
+    message: `Parsed ${totalFiles} source file(s)`,
+  });
   // Programs retain their compiler hosts. Release predecessor maps so a
   // long-lived session cannot retain an unbounded chain of generations.
   sourceCache?.finishGeneration();

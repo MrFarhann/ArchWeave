@@ -19,8 +19,11 @@ import type {
   BuiltContextBundle,
   ContextFileEntry,
   ContextModuleReference,
+  ContextProfile,
   ContextRankingWeights,
   ContextRetrievalRequest,
+  ContextTaskKind,
+  ContextTokenEstimate,
 } from '../contracts/index.js';
 import { prepareEffectivePolicy } from '../rules/engine.js';
 import {
@@ -48,6 +51,190 @@ const defaultWeights: ContextRankingWeights = {
 };
 const testPath =
   /(?:^|\/)(?:__tests__|tests?)(?:\/|$)|\.(?:test|spec)\.[^/]+$/i;
+
+type ResolvedContextTaskKind = Exclude<ContextTaskKind, 'auto'>;
+
+interface ResolvedContextProfileSettings {
+  maxFiles: number;
+  maxTokens: number;
+  traversalDepth: number;
+  includeTests: boolean;
+  includeImpact: boolean;
+  includeReasons: boolean;
+  includeScores: boolean;
+  includeEffectiveRules: boolean | 'active';
+  includeLimitations: boolean;
+  includeEmptyNamingConventions: boolean;
+}
+
+const validProfiles = new Set<ContextProfile>([
+  'compact',
+  'standard',
+  'detailed',
+]);
+
+const validTaskKinds = new Set<ContextTaskKind>([
+  'auto',
+  'edit',
+  'add-feature',
+  'refactor',
+  'fix-violation',
+  'investigate-dependency',
+]);
+
+function resolveTaskKind(
+  requested: ContextTaskKind | undefined,
+  query: string,
+): ResolvedContextTaskKind {
+  if (requested !== undefined && !validTaskKinds.has(requested))
+    throw new Error(
+      'taskKind must be one of auto, edit, add-feature, refactor, fix-violation, investigate-dependency',
+    );
+  if (requested && requested !== 'auto') return requested;
+  const normalized = query.toLowerCase();
+  if (
+    /\b(?:fix|violation|violations|forbidden|boundary|boundaries|rule|rules|disallow|illegal|lint)\b/i.test(
+      normalized,
+    )
+  )
+    return 'fix-violation';
+  if (
+    /\b(?:refactor|extract|split|move|rename|decouple|cleanup|clean)\b/i.test(
+      normalized,
+    )
+  )
+    return 'refactor';
+  if (
+    /\b(?:depend|dependent|dependents|dependency|dependencies|impact|path|imports|import|caller|callers|consumer|consumers|blast|trace)\b/i.test(
+      normalized,
+    )
+  )
+    return 'investigate-dependency';
+  if (
+    /\b(?:add|create|new|feature|implement|scaffold|introduce)\b/i.test(
+      normalized,
+    )
+  )
+    return 'add-feature';
+  return 'edit';
+}
+
+function resolveProfileSettings(
+  request: ContextRetrievalRequest,
+  taskKind: ResolvedContextTaskKind,
+): ResolvedContextProfileSettings {
+  if (request.profile !== undefined && !validProfiles.has(request.profile))
+    throw new Error('profile must be one of compact, standard, detailed');
+  if (
+    request.includeReasons !== undefined &&
+    typeof request.includeReasons !== 'boolean'
+  )
+    throw new Error('includeReasons must be a boolean');
+  if (
+    request.includeScores !== undefined &&
+    typeof request.includeScores !== 'boolean'
+  )
+    throw new Error('includeScores must be a boolean');
+  if (
+    request.includeLimitations !== undefined &&
+    typeof request.includeLimitations !== 'boolean'
+  )
+    throw new Error('includeLimitations must be a boolean');
+  if (
+    request.includeEffectiveRules !== undefined &&
+    typeof request.includeEffectiveRules !== 'boolean' &&
+    request.includeEffectiveRules !== 'active'
+  )
+    throw new Error("includeEffectiveRules must be a boolean or 'active'");
+
+  const profile = request.profile;
+  const defaults: ResolvedContextProfileSettings =
+    profile === 'compact'
+      ? {
+          maxFiles: 6,
+          maxTokens: 1_500,
+          traversalDepth: 1,
+          includeTests: false,
+          includeImpact:
+            taskKind === 'refactor' || taskKind === 'investigate-dependency',
+          includeReasons: false,
+          includeScores: false,
+          includeEffectiveRules: false,
+          includeLimitations: false,
+          includeEmptyNamingConventions: false,
+        }
+      : profile === 'standard'
+        ? {
+            maxFiles: 12,
+            maxTokens: 4_000,
+            traversalDepth: taskKind === 'investigate-dependency' ? 2 : 1,
+            includeTests: true,
+            includeImpact:
+              taskKind === 'refactor' || taskKind === 'investigate-dependency',
+            includeReasons: true,
+            includeScores: false,
+            includeEffectiveRules: 'active',
+            includeLimitations: false,
+            includeEmptyNamingConventions: false,
+          }
+        : profile === 'detailed'
+          ? {
+              maxFiles: 20,
+              maxTokens: 8_000,
+              traversalDepth: 2,
+              includeTests: true,
+              includeImpact: true,
+              includeReasons: true,
+              includeScores: true,
+              includeEffectiveRules: true,
+              includeLimitations: true,
+              includeEmptyNamingConventions: true,
+            }
+          : {
+              maxFiles: defaultFiles,
+              maxTokens: defaultTokens,
+              traversalDepth:
+                request.taskKind !== undefined &&
+                taskKind === 'investigate-dependency'
+                  ? 2
+                  : 1,
+              includeTests: true,
+              includeImpact:
+                request.taskKind !== undefined &&
+                (taskKind === 'refactor' ||
+                  taskKind === 'investigate-dependency'),
+              includeReasons: true,
+              includeScores: true,
+              includeEffectiveRules: true,
+              includeLimitations: true,
+              includeEmptyNamingConventions: true,
+            };
+
+  return {
+    maxFiles: limit(
+      request.maxFiles,
+      defaults.maxFiles,
+      maximumFiles,
+      'maxFiles',
+    ),
+    maxTokens: limit(
+      request.maxTokens,
+      defaults.maxTokens,
+      maximumTokens,
+      'maxTokens',
+    ),
+    traversalDepth: request.traversalDepth ?? defaults.traversalDepth,
+    includeTests: request.includeTests ?? defaults.includeTests,
+    includeImpact: request.includeImpact ?? defaults.includeImpact,
+    includeReasons: request.includeReasons ?? defaults.includeReasons,
+    includeScores: request.includeScores ?? defaults.includeScores,
+    includeEffectiveRules:
+      request.includeEffectiveRules ?? defaults.includeEffectiveRules,
+    includeLimitations:
+      request.includeLimitations ?? defaults.includeLimitations,
+    includeEmptyNamingConventions: defaults.includeEmptyNamingConventions,
+  };
+}
 
 function fileNamingConvention(
   file: string,
@@ -201,20 +388,14 @@ export function buildContext(
     realpathSync.native(root)
   )
     throw new Error('Context request root must match the analyzed workspace');
-  const maxFiles = limit(
-    request.maxFiles,
-    defaultFiles,
-    maximumFiles,
-    'maxFiles',
-  );
-  const maxTokens = limit(
-    request.maxTokens,
-    defaultTokens,
-    maximumTokens,
-    'maxTokens',
-  );
+  const rawQuery =
+    typeof request.query === 'string' ? request.query.trim() : '';
+  const taskKind = resolveTaskKind(request.taskKind, rawQuery);
+  const settings = resolveProfileSettings(request, taskKind);
+  const maxFiles = settings.maxFiles;
+  const maxTokens = settings.maxTokens;
   const weights = rankingWeights(request.rankingWeights);
-  const traversalDepth = request.traversalDepth ?? 1;
+  const traversalDepth = settings.traversalDepth;
   if (
     !Number.isSafeInteger(traversalDepth) ||
     traversalDepth < 0 ||
@@ -255,7 +436,28 @@ export function buildContext(
   if (!query && !targets.length)
     throw new Error('Context requires a query or at least one target file');
   const policy = prepareContextPolicy(report, options.ruleRegistry);
-  const terms = [
+  const stopWords = new Set([
+    'a',
+    'an',
+    'and',
+    'as',
+    'at',
+    'by',
+    'for',
+    'from',
+    'in',
+    'into',
+    'is',
+    'it',
+    'of',
+    'on',
+    'or',
+    'the',
+    'to',
+    'with',
+    'all',
+  ]);
+  const rawTerms = [
     ...new Set(
       query
         .toLowerCase()
@@ -263,14 +465,33 @@ export function buildContext(
         .filter(Boolean),
     ),
   ];
+  const filteredTerms = rawTerms.filter((term) => !stopWords.has(term));
+  const terms = filteredTerms.length > 0 ? filteredTerms : rawTerms;
+  const hasAnySignalWeight =
+    weights.path > 0 ||
+    weights.exactSymbol > 0 ||
+    weights.partialSymbol > 0 ||
+    weights.package > 0 ||
+    weights.module > 0 ||
+    weights.layer > 0 ||
+    weights.feature > 0 ||
+    weights.domain > 0 ||
+    weights.dependency > 0 ||
+    weights.dependent > 0 ||
+    weights.test > 0;
+  const queryMentionsTests = terms.some(
+    (term) =>
+      term === 'test' ||
+      term === 'tests' ||
+      term === 'spec' ||
+      term === 'specs',
+  );
   const targetSet = new Set(targets);
   const candidates = new Map<string, { score: number; reasons: Set<string> }>();
   const add = (file: string, score: number, reason: string) => {
     if (
       !known.has(file) ||
-      (request.includeTests === false &&
-        testPath.test(file) &&
-        !targetSet.has(file))
+      (!settings.includeTests && testPath.test(file) && !targetSet.has(file))
     )
       return;
     const current = candidates.get(file) ?? {
@@ -285,14 +506,26 @@ export function buildContext(
   };
   for (const file of targets) add(file, 1_000, 'explicit target');
   for (const file of report.analysis.files) {
+    const isTest = testPath.test(file) && !targetSet.has(file);
     const lower = file.toLowerCase();
+    const baseStem = path.posix
+      .basename(lower)
+      .replace(/\.(?:test|spec)\.[^/.]+$/i, '')
+      .replace(/\.(?:[cm]?[jt]sx?)$/i, '');
     const matched = terms.filter((term) => lower.includes(term));
-    if (matched.length && weights.path > 0)
-      add(
-        file,
-        weights.path + matched.length,
-        `path matches: ${matched.join(', ')}`,
-      );
+    const baseMatched = terms.filter((term) => baseStem.includes(term));
+    if (matched.length && weights.path > 0) {
+      let score = weights.path + matched.length;
+      if (baseMatched.length && !isTest) {
+        score +=
+          Math.max(1, Math.round(weights.path * 0.4)) + baseMatched.length;
+      } else if (isTest && !queryMentionsTests) {
+        score = baseMatched.length
+          ? Math.max(1, Math.round(weights.path * 0.2)) + baseMatched.length * 2
+          : Math.max(1, Math.round(score * 0.15));
+      }
+      add(file, score, `path matches: ${matched.join(', ')}`);
+    }
     const cls = policy.classification.classifications.get(file);
     if (!cls) continue;
     for (const [label, value, weight] of [
@@ -306,8 +539,13 @@ export function buildContext(
       const matching = terms.filter((term) =>
         value.toLowerCase().includes(term),
       );
-      if (matching.length && weight > 0)
-        add(file, weight + matching.length, `${label} matches: ${value}`);
+      if (matching.length && weight > 0) {
+        let score = weight + matching.length;
+        if (isTest && !queryMentionsTests) {
+          score = Math.max(1, Math.round(score * 0.15));
+        }
+        add(file, score, `${label} matches: ${value}`);
+      }
     }
   }
   const bestSymbolByFile = new Map<string, { score: number; reason: string }>();
@@ -333,24 +571,54 @@ export function buildContext(
     add(file, match.score, match.reason);
   // Keep direct-edge behavior unchanged, then traverse further using a bounded,
   // cycle-safe breadth-first search over resolved source relationships only.
-  const anchors = new Set(candidates.keys());
+  const nonTestAnchors = [...candidates.keys()].filter(
+    (file) => !testPath.test(file) || targetSet.has(file),
+  );
+  const anchors = new Set(
+    queryMentionsTests || !nonTestAnchors.length
+      ? candidates.keys()
+      : nonTestAnchors,
+  );
   let traversalTruncated = false;
   if (traversalDepth > 0) {
     for (const edge of report.analysis.edges) {
       if (edge.resolution !== 'resolved' || !edge.to) continue;
-      if (weights.dependency > 0 && anchors.has(edge.from))
-        add(edge.to, weights.dependency, `static dependency of ${edge.from}`);
+      if (weights.dependency > 0 && anchors.has(edge.from)) {
+        const originScore = candidates.get(edge.from)?.score ?? 0;
+        const relevanceBonus =
+          originScore >= 250
+            ? Math.min(
+                Math.round(weights.dependency * 0.5),
+                Math.round(originScore / 10),
+              )
+            : 0;
+        add(
+          edge.to,
+          weights.dependency + relevanceBonus,
+          `static dependency of ${edge.from}`,
+        );
+      }
       if (
         weights.dependent > 0 &&
-        request.includeImpact &&
+        settings.includeImpact &&
         anchors.has(edge.to)
-      )
-        add(edge.from, weights.dependent, `static dependent of ${edge.to}`);
+      ) {
+        const directTargetCallerBonus =
+          targetSet.has(edge.to) &&
+          (taskKind === 'investigate-dependency' || taskKind === 'refactor')
+            ? weights.dependent * 2
+            : 0;
+        add(
+          edge.from,
+          weights.dependent + directTargetCallerBonus,
+          `static dependent of ${edge.to}`,
+        );
+      }
     }
   }
   if (traversalDepth > 1) {
     const walk = (reverse: boolean, weight: number) => {
-      if (weight === 0 || (reverse && !request.includeImpact)) return;
+      if (weight === 0 || (reverse && !settings.includeImpact)) return;
       if (anchors.size > maximumTraversalNodes) {
         traversalTruncated = true;
         return;
@@ -394,21 +662,68 @@ export function buildContext(
     walk(false, weights.dependency);
     walk(true, weights.dependent);
   }
-  if (request.includeTests !== false) {
-    const stems = [...anchors].map((file) =>
-      path.posix
+  if (settings.includeTests) {
+    const stemScores = new Map<string, number>();
+    for (const file of anchors) {
+      const stem = path.posix
         .basename(file)
         .replace(/\.(?:[cm]?[jt]sx?)$/i, '')
-        .toLowerCase(),
-    );
+        .toLowerCase();
+      if (!stem) continue;
+      const score = candidates.get(file)?.score ?? 0;
+      const prev = stemScores.get(stem) ?? -1;
+      if (score > prev) stemScores.set(stem, score);
+    }
     for (const file of report.analysis.files) {
       if (!testPath.test(file)) continue;
       const base = path.posix
         .basename(file)
         .toLowerCase()
         .replace(/\.(?:test|spec)\.[^/.]+$/i, '');
-      if (weights.test > 0 && base && stems.includes(base))
-        add(file, weights.test, 'test filename matches a selected source file');
+      const anchorScore = base ? stemScores.get(base) : undefined;
+      if (weights.test > 0 && anchorScore !== undefined) {
+        add(
+          file,
+          weights.test + Math.min(10, Math.round(anchorScore / 50)),
+          'test filename matches a selected source file',
+        );
+      }
+    }
+  }
+  if (candidates.size > 0 && hasAnySignalWeight) {
+    if (taskKind === 'fix-violation') {
+      const filesWithViolations = new Set(
+        report.check.violations.map((item) => item.file),
+      );
+      const boost = weights.dependency > 0 ? weights.dependency * 2 : 50;
+      for (const file of [...candidates.keys()]) {
+        if (filesWithViolations.has(file))
+          add(file, boost, 'file has active architecture violation');
+      }
+    } else if (taskKind === 'refactor') {
+      const boost = Math.max(
+        1,
+        Math.round(
+          (weights.dependent || weights.dependency || weights.module) * 0.3,
+        ),
+      );
+      for (const file of [...candidates.keys()]) {
+        if (
+          !testPath.test(file) &&
+          policy.classification.classifications.get(file)?.isPublicApi
+        )
+          add(file, boost, 'public API surface for refactoring');
+      }
+    } else if (taskKind === 'add-feature') {
+      const sliceWeight = weights.module + weights.feature + weights.domain;
+      const boost = Math.max(1, Math.round(sliceWeight / 6 || 20));
+      for (const file of [...candidates.keys()]) {
+        if (
+          !testPath.test(file) &&
+          policy.classification.classifications.get(file)?.isPublicApi
+        )
+          add(file, boost, 'module public API entrypoint');
+      }
     }
   }
   const ranked = [...candidates.entries()].sort(
@@ -417,10 +732,12 @@ export function buildContext(
       y.score - x.score ||
       a.localeCompare(b, 'en'),
   );
-  const limitations = [
+  const staticLimitations = [
     'Scores are deterministic ranking signals, not probabilities.',
     'Context contains paths and symbol metadata, not source text; static relationships and test matching are incomplete.',
     'Naming details cover selected file rules only; directory naming and custom pattern values are not included.',
+  ];
+  const dynamicLimitations = [
     ...(traversalTruncated
       ? [
           `Graph expansion stopped after ${maximumTraversalNodes} nodes; results may be incomplete.`,
@@ -432,9 +749,14 @@ export function buildContext(
       ? ['Analysis is incomplete; results may omit files or relationships.']
       : []),
   ];
+  const limitations = settings.includeLimitations
+    ? [...staticLimitations, ...dynamicLimitations]
+    : dynamicLimitations;
   const result: {
     schemaVersion: 1;
     root: string;
+    profile?: ContextProfile;
+    taskKind?: ResolvedContextTaskKind;
     task?: string;
     files: ContextFileEntry[];
     relevantPackages: string[];
@@ -460,9 +782,12 @@ export function buildContext(
     limitations: string[];
     truncated: boolean;
     estimatedTokens: number;
+    tokenEstimate: ContextTokenEstimate;
   } = {
     schemaVersion: 1,
     root,
+    ...(request.profile ? { profile: request.profile } : {}),
+    ...(request.profile || request.taskKind ? { taskKind } : {}),
     ...(query ? { task: query } : {}),
     files: [],
     relevantPackages: [],
@@ -475,10 +800,25 @@ export function buildContext(
     limitations,
     truncated: traversalTruncated,
     estimatedTokens: 0,
+    tokenEstimate: {
+      estimatedTokens: 0,
+      budgetTokens: maxTokens,
+      chars: 0,
+      bytes: 0,
+      method: 'json-chars-div-4-heuristic',
+    },
   };
-  const estimate = () => Math.ceil(JSON.stringify(result).length / 4);
-  // Reserve room for the growing estimate field and the longer true value.
-  const fits = () => estimate() + 2 <= maxTokens;
+  const measureSize = () => {
+    const serialized = JSON.stringify(result);
+    return {
+      chars: serialized.length,
+      bytes: Buffer.byteLength(serialized, 'utf8'),
+      estimatedTokens: Math.ceil(serialized.length / 4),
+    };
+  };
+  const estimate = () => measureSize().estimatedTokens;
+  // Reserve room for growing token/byte counters and truncated:true transition.
+  const fits = () => estimate() + 8 <= maxTokens;
   if (!fits())
     throw new Error('maxTokens is too small for the context response metadata');
   for (const [file, candidate] of ranked) {
@@ -487,9 +827,29 @@ export function buildContext(
       continue;
     }
     const cls = policy.classification.classifications.get(file);
-    const settings = policy.effectiveByFile.get(file);
+    const fileSettings = policy.effectiveByFile.get(file);
     const model =
       policy.classification.modelByFile.get(file) ?? policy.workspaceModel;
+    const naming = fileNamingConvention(
+      file,
+      cls?.packageRelativeFile ?? file,
+      model.naming.files ?? [],
+      fileSettings?.get('file-naming-convention'),
+    );
+    const effectiveRules =
+      settings.includeEffectiveRules === false
+        ? undefined
+        : [...(fileSettings?.entries() ?? [])]
+            .filter(
+              ([, setting]) =>
+                settings.includeEffectiveRules === true ||
+                setting.severity !== 'off',
+            )
+            .map(([ruleId, setting]) => ({
+              ruleId,
+              severity: setting.severity,
+            }))
+            .sort((a, b) => a.ruleId.localeCompare(b.ruleId, 'en'));
     const entry: ContextFileEntry = {
       file,
       packagePath: cls?.packagePath ?? '.',
@@ -499,17 +859,14 @@ export function buildContext(
       ...(cls?.domain ? { domain: cls.domain } : {}),
       isPublicApi: cls?.isPublicApi ?? false,
       ...(cls ? { isInternal: cls.isInternal } : {}),
-      effectiveRules: [...(settings?.entries() ?? [])]
-        .map(([ruleId, setting]) => ({ ruleId, severity: setting.severity }))
-        .sort((a, b) => a.ruleId.localeCompare(b.ruleId, 'en')),
-      namingConventions: fileNamingConvention(
-        file,
-        cls?.packageRelativeFile ?? file,
-        model.naming.files ?? [],
-        settings?.get('file-naming-convention'),
-      ),
-      relevanceReason: [...candidate.reasons].sort().join('; '),
-      score: candidate.score,
+      ...(effectiveRules !== undefined ? { effectiveRules } : {}),
+      ...(settings.includeEmptyNamingConventions || naming.length > 0
+        ? { namingConventions: naming }
+        : {}),
+      ...(settings.includeReasons
+        ? { relevanceReason: [...candidate.reasons].sort().join('; ') }
+        : {}),
+      ...(settings.includeScores ? { score: candidate.score } : {}),
     };
     result.files.push(entry);
     if (!fits()) {
@@ -702,10 +1059,22 @@ export function buildContext(
       result.truncated = true;
     }
   }
-  for (;;) {
-    const current = estimate();
-    if (current === result.estimatedTokens) break;
-    result.estimatedTokens = current;
+  for (let iteration = 0; iteration < 10; iteration++) {
+    const current = measureSize();
+    if (
+      current.estimatedTokens === result.estimatedTokens &&
+      current.chars === result.tokenEstimate.chars &&
+      current.bytes === result.tokenEstimate.bytes
+    )
+      break;
+    result.estimatedTokens = current.estimatedTokens;
+    result.tokenEstimate = {
+      estimatedTokens: current.estimatedTokens,
+      budgetTokens: maxTokens,
+      chars: current.chars,
+      bytes: current.bytes,
+      method: 'json-chars-div-4-heuristic',
+    };
   }
   return result;
 }

@@ -58,8 +58,8 @@
 | فاز / بخش | قابلیت‌ها | وضعیت فعلی | توضیحات و محدودیت‌ها |
 | --- | --- | --- | --- |
 | **فاز ۱ — هسته تحلیلگر** | کشف فایل‌های JS/TS، اعمال `.gitignore` تودرتو، محدودسازی `.env*` و Symlink، استخراج `import`/`export`/`require`/type-only، ارجاع‌های نیمه‌معنایی TypeScript، رزولوشن ورک‌اسپیس و `exports` / `outDir`، گراف جهت‌دار `GraphSnapshot` و تشخیص چرخه‌ها | **پیاده‌سازی‌شده (پیش‌نمایش)** | ایمپورت‌های داینامیک پیچیده، برخی حالت‌های خاص `exports`، و assetهای غیرکدی (`.css`/`.svg` در Vite/React) هنوز پوشش کامل ندارند. |
-| **فاز ۲ — حاکمیت معماری** | ۹ پریست معماری، ۱۳ قانون داخلی (با تطبیق نام‌گذاری امن خطی RE2JS)، استثناهای سطح پکیج/مسیر، سیستم Baseline در `.archweave/baseline.json` و کدهای خروجی استاندارد (`0`, `1`, `2`) | **پیاده‌سازی‌شده (پیش‌نمایش)** | در فایل‌هایی با چند خطای کاملاً هم‌نام و تکراری، پس از جابه‌جایی خطوط ممکن است تفکیک خطای تکراری دقیق نباشد. |
-| **فاز ۳ — هوش ایجنت و MCP** | دستورات `context`، `suggest-location`، مدیریت فایل راهنمای `agents init`/`sync` (`--dry-run`)، گزارش تغییرات گیت (`--changed`, `--staged`, `--base`) و سرور MCP فقط‌خواندنی با ۲۱ ابزار | **در حال انجام (پیش‌نمایش — ناقص)** | گیت فقط لیست مسیرهای تغییریافته را انتخاب می‌کند ولی تحلیل روی **فایل‌های فعلی دیسک** انجام می‌شود (محتوای داخل `staged` یا کامیت تاریخی هنوز تحلیل نمی‌شود). |
+| **فاز ۲ و ۵ — CLI، پیشرفت اجرا و حاکمیت معماری** | ۹ پریست معماری، ۱۳ قانون داخلی، Baseline در `.archweave/baseline.json`، گزارش لحظه‌ای مراحل تحلیل روی `stderr` (`--no-progress`، ایزوله‌سازی خروجی JSON روی `stdout`) و خلاصه‌های متنی ساختاریافته | **پیاده‌سازی‌شده (پیش‌نمایش)** | غیرفعال‌سازی خودکار پیشرفت در محیط‌های CI/غیر-TTY/`NO_COLOR`/`--json`؛ تفکیک خطاهای هم‌نام تکراری پس از جابه‌جایی خطوط تقریبی است. |
+| **فاز ۳ و ۵ — هوش ایجنت، کانتکست و MCP** | دستور `context` با پروفایل‌های `compact`/`standard`/`detailed` و `--task`/`--no-tests`، `suggest-location`، `agents init`/`sync`، گزارش گیت، و سرور MCP با ۲۱ ابزار (`--tool-profile all\|core`، سطوح `detail`، و اعلان‌های `notifications/progress`) | **در حال انجام (پیش‌نمایش)** | گیت فقط لیست مسیرها را انتخاب می‌کند و تحلیل روی **فایل‌های فعلی دیسک** انجام می‌شود (`accepted: null` بدون Baseline سازگار و کامل). |
 | **فاز ۴.۱ تا ۴.۳ — نشست و بازتحلیل درون‌حافظه‌ای** | اثرانگشت لحظه‌ای دیسک، `AnalysisInputManifest` صراحتاً ناقص (`complete: false`)، برنامه‌ریز ابطال وابستگی معکوس و استفاده مجدد از درخت نحوی (`oldProgram`) درون یک نشست برای ویرایش‌های ساده | **در حال انجام (ناقص)** | استخراج ارجاع‌های معنایی، گراف و قوانین همچنان کامل دوباره اجرا می‌شوند؛ تغییرات پشتیبانی‌نشده به تحلیل کامل برمی‌گردند. |
 | **فاز ۴.۴ — کش پایدار بین‌پردازشی و ایندکس** | ذخیره‌سازی نسخه‌دار `.archweave/cache/` (`metadata.json` و حداکثر ۵ نسل در `generations/`)، قفل هماهنگ همزمان، دستورات CLI (`index`, `index rebuild`, `index status`, `cache status`, `cache clear`) و ابزارهای MCP (`get_index_status`, `get_cache_status`) | **پیاده‌سازی‌شده در پیش‌نمایش ۴.۴** | با مدل امنیتی `recompute-semantic-and-architecture`: کشف فایل، ساختار ورک‌اسپیس، نگاشت `tsconfig` و هش ورودی‌ها پس از راستی‌آزمایی بین پردازش‌ها دوباره استفاده می‌شوند، اما تحلیل معنایی و قوانین دوباره اجرا می‌گردند. **فاز ۴ هنوز تمام نشده است.** |
 | **بخش‌های باقی‌مانده فاز ۴** | کش پایدار نتایج معنایی/گراف بین پردازش‌ها، دستورات `snapshot` و `drift` در CLI/MCP، حالت `watch` زنده و تحلیل تاریخی گیت | **پیاده‌سازی نشده ❌** | یک پیش‌نمونه ذخیره‌سازی داخلی برای snapshot در هسته وجود دارد ولی به CLI/MCP متصل و نهایی نشده است. |
@@ -196,17 +196,17 @@ node $ARCHWEAVE index status $TARGET
 | | `graph [directory]` | خروجی گراف وابستگی `GraphSnapshot` و چرخه‌ها |
 | | `search <query> [directory]` | جست‌وجوی نام نمادها (غیرحساس به حروف بزرگ/کوچک) |
 | | `dependencies <file>` / `dependents <file>` / `impact <file>` | ردیابی وابستگی‌ها و فایل‌های متأثر با کوتاه‌ترین مسیر (`--depth`, `--runtime-only`, `--json`) |
-| **اعمال قوانین** | `check [directory]` | اجرای قوانین (`--preset`, `--config`, `--baseline [path]`, `--changed`, `--staged`, `--base <ref>`, `--json`) |
+| **اعمال قوانین** | `check [directory]` | اجرای قوانین (`--preset`, `--config`, `--baseline [path]`, `--changed`, `--staged`, `--base <ref>`, `--no-progress`, `--json`) |
 | | `baseline create [directory]` / `baseline compare [directory]` | ساخت یا مقایسه با `.archweave/baseline.json` (`existing`, `new`, `resolved`, `stale`) |
 | **کش پایدار (فاز ۴.۴)** | `index [directory]` | ساخت یا به‌روزرسانی کش `.archweave/cache/` از طریق `AnalysisSession` |
 | | `index rebuild [directory]` | پاک‌سازی امن کش و بازسازی کامل از صفر |
 | | `index status [directory]` | بررسی تازگی و وضعیت کش (`hit`, `partial-hit`, `miss`, `incompatible`, `corrupted`, `unsafe`) بدون نوشتن روی دیسک |
 | | `cache status [directory]` | نمایش نسخه‌های اسکیما، اندازه کش، محدودیت‌ها و مدل اعتماد |
 | | `cache clear [directory]` | حذف امن **فقط** فایل‌های معتبر داخل `.archweave/cache/` (حفظ `baseline.json`، `snapshots/`، `AGENTS.md` و سورس‌ها) |
-| **ایجنت و MCP** | `context <query> [directory]` | بازیابی قطعی فایل‌های مرتبط برای یک تسک (`--max-files`, `--max-tokens`, `--depth 0..5`, `--impact`, `--ranking-weights`) |
+| **ایجنت و MCP** | `context <query> [directory]` | بازیابی وظیفه‌محور و قطعی کانتکست (`--profile compact\|standard\|detailed`, `--task`, `--no-tests`, `--max-files`, `--max-tokens`, `--depth 0..5`, `--impact`, `--ranking-weights`) |
 | | `suggest-location [directory]` | پیشنهاد مسیر مناسب برای ساخت فایل جدید (`--package`, `--module`, `--entity-type`, `--name`) |
 | | `agents init` / `agents sync [directory]` | پیش‌نمایش (`--dry-run`) یا همگام‌سازی امن بخش مدیریت‌شده در `AGENTS.md` و اسکیل‌ها |
-| | `mcp serve [directory]` | اجرای سرور MCP محلی فقط‌خواندنی روی `stdio` |
+| | `mcp serve [directory]` | اجرای سرور MCP محلی فقط‌خواندنی روی `stdio` (`--tool-profile all\|core`) |
 
 > **دستورات پیاده‌سازی‌نشده در CLI**: `snapshot`، `drift` و `watch`.
 
@@ -265,11 +265,11 @@ codex mcp list
 
 <div dir="rtl">
 
-### ۲۱ ابزار فقط‌خواندنی ثبت‌شده در MCP
-- **وضعیت نشست، ایندکس و کش**: `refresh_project`، `get_project_overview`، `get_index_status`، `get_cache_status`
-- **ورک‌اسپیس و معماری**: `get_workspace_packages`، `get_frameworks`، `get_architecture`، `get_rules`، `get_violations`، `get_baseline_status`
-- **نمادها، گراف و تحلیل اثر**: `search_symbols`، `get_symbol`، `get_dependencies`، `get_dependents`، `analyze_impact`، `get_dependency_path`
-- **راهنمایی ایجنت و تغییرات**: `get_context_pack`، `get_module_context`، `suggest_file_location`، `get_similar_modules`، `validate_changes`
+### ۲۱ ابزار فقط‌خواندنی ثبت‌شده در MCP (`--tool-profile all|core`)
+- **پروفایل هسته (۱۱ ابزار ضروری روزانه با `--tool-profile core`)**: `get_project_overview`، `refresh_project`، `get_architecture`، `get_violations`، `search_symbols`، `get_context_pack`، `get_dependencies`، `get_dependents`، `suggest_file_location`، `validate_changes`، `get_index_status`
+- **ابزارهای تخصصی اضافی (فعال در حالت پیش‌فرض `all`)**: `get_workspace_packages`، `get_frameworks`، `get_rules`، `get_symbol`، `get_module_context`، `analyze_impact`، `get_dependency_path`، `get_baseline_status`، `get_similar_modules`، `get_cache_status`
+
+ابزارهای پرحجم از `detail: "compact" | "standard" | "detailed"` (پیش‌فرض `"standard"`) پشتیبانی می‌کنند و ابزارهای متکی به نشست در صورت ارسال `_meta.progressToken` اعلان‌های استاندارد `notifications/progress` را به‌صورت صعودی ارسال می‌کنند. جزئیات بیشتر در [docs/MCP_SPEC.md](docs/MCP_SPEC.md).
 
 > **نکته درباره نوشتن داخلی کش در MCP**: تمام ۲۱ ابزار دارای `readOnlyHint: true` هستند، ابزار حذف کش یا دستکاری کد در MCP وجود ندارد و هیچ سورس/کانفیگی تغییر نمی‌کند؛ اما اجرای ابزارهای تحلیلی از طریق `AnalysisSession` ممکن است نسل جدید کش را در `.archweave/cache/` بنویسد. ابزارهای `get_index_status` و `get_cache_status` بدون نوشتن یا تغییر فایل، وضعیت کش را گزارش می‌کنند.
 
@@ -297,9 +297,18 @@ codex mcp list
 pnpm install --frozen-lockfile
 pnpm build
 pnpm typecheck
-pnpm lint        # بررسی Biome روی ۱۸۳ فایل: ۰ خطا و ۰ هشدار
-pnpm test        # ۳۷ فایل تست (۲۰۲ تست) با موفقیت پاس شد
+pnpm lint        # بررسی Biome روی ۱۹۷ فایل: ۰ خطا و ۰ هشدار
+pnpm test        # ۴۱ فایل تست (۲۱۵ تست) با موفقیت پاس شد
 node packages/cli/dist/index.js check
+```
+
+<div dir="rtl">
+
+### خلاصه بنچمارک بهره‌وری توکن MCP و بازیابی کانتکست (فاز ۵)
+اندازه‌گیری‌شده روی Windows x64 / Node `v22.18.0` با ورک‌اسپیس ۱۵-فایلی ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)؛ شمارش توکن بر اساس تقریب `Math.ceil(chars / 4)` است، نه توکنایزر دقیق مدل):
+
+- **خروجی‌های MCP (مجموعه ۲۲ فراخوانی)**: از `75,957 B` (`~18,999` توکن تقریبی، `160,110 B` wire) در خط‌پایه پیش از فاز ۵ به **`38,306 B`** (`~9,584`، **`-49.6%`**) در حالت پیش‌فرض `standard-all` و **`23,829 B`** (`~5,965`، **`-68.6%`**) در حالت `compact-all` کاهش یافت. همچنین `--tool-profile core` تعاریف ابزار را از ۲۱ (`11,031 B`) به ۱۱ (`6,235 B`، **`-44.8%`** نسبت به `11,293 B`) کاهش می‌دهد.
+- **بازیابی کانتکست (`tasks.json`, `k=5`)**: `recall@5` از `0.917` به **`1.000`** (`precision@5`: از `0.600` به **`0.667`**) ارتقا یافت و `profile-compact` میانگین حجم را به **`2,448 B`** (`~612` توکن تقریبی، `-58.3%`) رساند؛ در ۷ سناریوی واقعی‌تر (`realistic-tasks.json`) نیز `profile-standard` به **`recall@5 = 1.000`** رسید.
 ```
 
 <div dir="rtl">

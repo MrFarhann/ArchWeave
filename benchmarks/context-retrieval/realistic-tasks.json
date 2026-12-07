@@ -1,0 +1,84 @@
+[
+  {
+    "id": "edit-charge-payment",
+    "taskKind": "edit",
+    "query": "charge payment amount",
+    "targetFiles": ["src/features/payments/payment-service.ts"],
+    "expectedFiles": [
+      "src/features/payments/payment-service.ts",
+      "src/shared/money.ts",
+      "src/features/payments/index.ts"
+    ],
+    "expectedConstraints": []
+  },
+  {
+    "id": "add-billing-feature",
+    "taskKind": "add-feature",
+    "query": "add invoice charge using payments index",
+    "expectedFiles": [
+      "src/features/payments/index.ts",
+      "src/features/payments/payment-service.ts",
+      "src/shared/money.ts"
+    ],
+    "expectedConstraints": []
+  },
+  {
+    "id": "refactor-money-formatter",
+    "taskKind": "refactor",
+    "query": "refactor formatMoney currency helper",
+    "targetFiles": ["src/shared/money.ts"],
+    "expectedFiles": [
+      "src/shared/money.ts",
+      "src/features/payments/payment-service.ts",
+      "src/features/payments/refund.ts"
+    ],
+    "expectedConstraints": []
+  },
+  {
+    "id": "public-api-impact-payments",
+    "taskKind": "investigate-dependency",
+    "query": "dependents and callers of payments index",
+    "targetFiles": ["src/features/payments/index.ts"],
+    "expectedFiles": [
+      "src/features/payments/index.ts",
+      "src/features/payments/payment-service.ts",
+      "src/features/payments/refund.ts",
+      "src/features/checkout/checkout.ts"
+    ],
+    "expectedConstraints": []
+  },
+  {
+    "id": "fix-checkout-boundary-violation",
+    "taskKind": "fix-violation",
+    "query": "fix boundary violation importing payments in checkout",
+    "targetFiles": ["src/features/checkout/checkout.ts"],
+    "expectedFiles": [
+      "src/features/checkout/checkout.ts",
+      "src/features/payments/index.ts",
+      "src/features/payments/payment-service.ts"
+    ],
+    "expectedConstraints": ["from checkout disallow payments"]
+  },
+  {
+    "id": "trace-auth-token-dependencies",
+    "taskKind": "investigate-dependency",
+    "query": "trace auth login signToken dependencies",
+    "targetFiles": ["src/features/auth/login.ts"],
+    "expectedFiles": [
+      "src/features/auth/login.ts",
+      "src/shared/token.ts",
+      "src/features/auth/index.ts"
+    ],
+    "expectedConstraints": []
+  },
+  {
+    "id": "update-refund-tests",
+    "taskKind": "edit",
+    "query": "update refund test coverage",
+    "expectedFiles": [
+      "src/features/payments/refund.ts",
+      "src/features/payments/__tests__/refund.ts"
+    ],
+    "expectedConstraints": []
+  }
+]

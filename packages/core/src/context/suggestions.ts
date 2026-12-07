@@ -321,6 +321,8 @@ export function findSimilarModules(
           maxTokens: 32000,
           traversalDepth: 0,
           includeImpact: false,
+          includeReasons: true,
+          includeScores: true,
         },
     options,
   );
@@ -329,8 +331,8 @@ export function findSimilarModules(
   const candidates =
     inputKind === 'sourceFile'
       ? validated.files
-      : validated.files.filter((entry) =>
-          entry.relevanceReason.includes(' matches:'),
+      : validated.files.filter(
+          (entry) => entry.relevanceReason?.includes(' matches:') ?? false,
         );
   const selected = candidates[0];
   const source = selected?.file;
@@ -444,8 +446,10 @@ export function findSimilarModules(
       inputKind,
       input,
       selectedFile: source,
-      reasons: [selected.relevanceReason],
-      ...(inputKind === 'sourceFile' ? {} : { score: selected.score }),
+      reasons: selected.relevanceReason ? [selected.relevanceReason] : [],
+      ...(inputKind === 'sourceFile' || selected.score === undefined
+        ? {}
+        : { score: selected.score }),
       ambiguous: tiedCandidates.length > 1,
       tiedCandidates,
       candidatesTruncated: validated.truncated,

@@ -37,6 +37,11 @@ import {
   isSafeModuleText,
 } from '../parser/source-cache.js';
 import type { TimingCollector } from '../performance.js';
+import type {
+  AnalysisProgressCallback,
+  AnalysisProgressEvent,
+} from '../contracts/index.js';
+import { emitProgress } from '../progress.js';
 import { createDefaultRuleRegistry } from '../rules/index.js';
 
 export type {
@@ -91,11 +96,20 @@ export interface AnalysisSessionOptions {
   readonly registriesAreStable?: boolean;
   /** Enable persistent cache load and publication under .archweave/cache (default: true when verified). */
   readonly persistentCache?: boolean;
+  /** Optional progress callback for session-initiated analyses. */
+  readonly onProgress?: AnalysisProgressCallback;
 }
 
 export interface SessionRefreshOptions {
   /** Bypass prior persistent cache reuse and rebuild fresh cache records. */
   readonly forceFullRebuild?: boolean;
+  /** Optional progress callback for this refresh operation. */
+  readonly onProgress?: AnalysisProgressCallback;
+}
+
+export interface SessionQueryOptions {
+  /** Optional progress callback when this query checks freshness or refreshes analysis. */
+  readonly onProgress?: AnalysisProgressCallback;
 }
 
 // Reports are mutable public data. Never hand out the private cached object:
@@ -140,11 +154,13 @@ export class AnalysisSession {
   readonly #options: CheckWorkspaceOptions;
   readonly #registriesAreStable: boolean;
   readonly #persistentCacheEnabled: boolean;
+  readonly #sessionProgressCallbacks: ReadonlySet<AnalysisProgressCallback>;
   #snapshot?: AnalysisSessionSnapshot;
   #fingerprint?: DiscoveryFingerprint;
   #sourceCache?: CompilerSourceCache;
   #tracker?: InputTracker;
   #inFlight?: Promise<AnalysisSessionSnapshot>;
+  #inFlightProgressCallbacks?: Set<AnalysisProgressCallback>;
 
   constructor(
     root: string,
@@ -152,12 +168,49 @@ export class AnalysisSession {
     sessionOptions: AnalysisSessionOptions = {},
   ) {
     this.root = realpathSync.native(root);
-    this.#options = { ...options };
+    const { onProgress: optionsProgress, ...restOptions } = options;
+    this.#options = { ...restOptions };
+    const sessionCallbacks = new Set<AnalysisProgressCallback>();
+    if (optionsProgress) sessionCallbacks.add(optionsProgress);
+    if (sessionOptions.onProgress)
+      sessionCallbacks.add(sessionOptions.onProgress);
+    this.#sessionProgressCallbacks = sessionCallbacks;
     this.#registriesAreStable =
       (!options.adapterRegistry && !options.ruleRegistry) ||
       sessionOptions.registriesAreStable === true;
     this.#persistentCacheEnabled =
       this.#registriesAreStable && sessionOptions.persistentCache !== false;
+  }
+
+  #emitProgress(
+    event: AnalysisProgressEvent,
+    extraCallbacks?: ReadonlySet<AnalysisProgressCallback>,
+  ): void {
+    const combined = new Set<AnalysisProgressCallback>(
+      this.#sessionProgressCallbacks,
+    );
+    if (extraCallbacks) {
+      for (const callback of extraCallbacks) combined.add(callback);
+    }
+    for (const callback of combined) {
+      emitProgress(callback, event);
+    }
+  }
+
+  #attachInFlightProgress(onProgress?: AnalysisProgressCallback): () => void {
+    if (
+      !onProgress ||
+      this.#sessionProgressCallbacks.has(onProgress) ||
+      !this.#inFlightProgressCallbacks ||
+      this.#inFlightProgressCallbacks.has(onProgress)
+    ) {
+      return () => {};
+    }
+    const target = this.#inFlightProgressCallbacks;
+    target.add(onProgress);
+    return () => {
+      target.delete(onProgress);
+    };
   }
 
   /** Refresh changed inputs; concurrent callers share one generation. */
@@ -167,110 +220,149 @@ export class AnalysisSession {
     return this.refreshWithFingerprint(
       undefined,
       options.forceFullRebuild === true,
+      options.onProgress,
     ).then((snapshot) => copySnapshot(snapshot, this.#options.timings));
   }
 
   private refreshWithFingerprint(
     sampled?: DiscoveryFingerprint,
     forceFullRebuild = false,
+    onProgress?: AnalysisProgressCallback,
   ): Promise<AnalysisSessionSnapshot> {
     const timings = this.#options.timings;
-    if (this.#inFlight) return this.#inFlight;
-    const sample = () =>
-      fingerprintWorkspace(this.root, this.#fingerprint, {
-        retainTexts: true,
+    if (this.#inFlight) {
+      const detach = this.#attachInFlightProgress(onProgress);
+      return this.#inFlight.finally(detach);
+    }
+    const inFlightSubscribers = new Set<AnalysisProgressCallback>();
+    if (onProgress && !this.#sessionProgressCallbacks.has(onProgress)) {
+      inFlightSubscribers.add(onProgress);
+    }
+    this.#inFlightProgressCallbacks = inFlightSubscribers;
+    const emit = (event: AnalysisProgressEvent) =>
+      this.#emitProgress(event, this.#inFlightProgressCallbacks);
+
+    let before: DiscoveryFingerprint | undefined;
+    let tracker: InputTracker;
+    let previous: AnalysisSessionSnapshot | undefined;
+    let plan: ReturnType<typeof planInvalidation> | undefined;
+    const fallbackReasons: string[] = [];
+    let incremental = false;
+    let sourceCache: CompilerSourceCache;
+
+    try {
+      emit({
+        type: 'stage-start',
+        stage: 'input-tracking',
+        message: 'Fingerprinting workspace inputs',
       });
-    const before =
-      sampled ??
-      (timings ? timings.measure('discoveryFingerprint', sample) : sample());
-    const tracker = new InputTracker(this.root);
-    const previous = forceFullRebuild ? undefined : this.#snapshot;
-    const previousFingerprint = forceFullRebuild
-      ? undefined
-      : this.#fingerprint;
-    const resample = () =>
-      forceFullRebuild ? undefined : this.#tracker?.resample();
-    const observed = timings
-      ? timings.measure('inputResampling', resample)
-      : resample();
+      const sample = () =>
+        fingerprintWorkspace(this.root, this.#fingerprint, {
+          retainTexts: true,
+        });
+      before =
+        sampled ??
+        (timings ? timings.measure('discoveryFingerprint', sample) : sample());
+      tracker = new InputTracker(this.root);
+      previous = forceFullRebuild ? undefined : this.#snapshot;
+      const previousFingerprint = forceFullRebuild
+        ? undefined
+        : this.#fingerprint;
+      const resample = () =>
+        forceFullRebuild ? undefined : this.#tracker?.resample();
+      const observed = timings
+        ? timings.measure('inputResampling', resample)
+        : resample();
+      const verify = (input: InputTracker) =>
+        timings
+          ? timings.measure('trackedInputVerification', () => input.verify())
+          : input.verify();
+      if (
+        previous &&
+        previousFingerprint &&
+        before &&
+        observed &&
+        verify(observed) &&
+        previous.inputManifest
+      ) {
+        const currentManifest = observed.manifest('', before.digest);
+        const combine = (
+          discovery: DiscoveryFingerprint,
+          manifest: AnalysisInputManifest,
+        ) => {
+          const entries = new Map<string, string | null>(discovery.entries);
+          for (const input of manifest.inputs) {
+            const tracked = JSON.stringify([
+              input.kind,
+              input.state,
+              input.fingerprint,
+            ]);
+            entries.set(
+              input.path,
+              JSON.stringify([entries.get(input.path) ?? null, tracked]),
+            );
+          }
+          return [...entries].map(([file, digest]) => ({ path: file, digest }));
+        };
+        const dependencies = [
+          ...previous.report.analysis.edges.flatMap((edge) =>
+            edge.to ? [{ from: edge.from, to: edge.to }] : [],
+          ),
+          ...previous.inputManifest.inputs.flatMap((input) =>
+            input.owners.map((owner) => ({ from: owner, to: input.path })),
+          ),
+        ];
+        plan = planInvalidation({
+          previous: combine(previousFingerprint, previous.inputManifest),
+          current: combine(before, currentManifest),
+          dependencies,
+          complete: true,
+        });
+        if (plan.added.length || plan.removed.length)
+          fallbackReasons.push('Input added, deleted, or renamed');
+        const known = new Set(previous.report.analysis.files);
+        if (plan.changed.some((file) => !known.has(file)))
+          fallbackReasons.push(
+            'Configuration, resolution probe, or other non-source input changed',
+          );
+        if (
+          plan.changed.some(
+            (file) =>
+              known.has(file) &&
+              (!this.#sourceCache?.isSafeModule(path.join(this.root, file)) ||
+                !isSafeModuleText(file, before?.changedText.get(file) ?? '')),
+          )
+        )
+          fallbackReasons.push('Global or unsupported source change');
+        if (!plan.changed.length)
+          fallbackReasons.push('No supported source modification identified');
+      } else if (previous) {
+        fallbackReasons.push(
+          'Previous generation or current inputs could not be verified',
+        );
+      }
+      incremental =
+        !!plan &&
+        fallbackReasons.length === 0 &&
+        !!this.#sourceCache &&
+        !forceFullRebuild;
+      sourceCache = new CompilerSourceCache(
+        incremental ? this.#sourceCache : undefined,
+      );
+      emit({
+        type: 'stage-complete',
+        stage: 'input-tracking',
+        message: 'Prepared workspace input verification',
+      });
+    } catch (error) {
+      this.#inFlightProgressCallbacks = undefined;
+      throw error;
+    }
+
     const verify = (input: InputTracker) =>
       timings
         ? timings.measure('trackedInputVerification', () => input.verify())
         : input.verify();
-    let plan: ReturnType<typeof planInvalidation> | undefined;
-    const fallbackReasons: string[] = [];
-    if (
-      previous &&
-      previousFingerprint &&
-      before &&
-      observed &&
-      verify(observed) &&
-      previous.inputManifest
-    ) {
-      const currentManifest = observed.manifest('', before.digest);
-      const combine = (
-        discovery: DiscoveryFingerprint,
-        manifest: AnalysisInputManifest,
-      ) => {
-        const entries = new Map<string, string | null>(discovery.entries);
-        for (const input of manifest.inputs) {
-          const tracked = JSON.stringify([
-            input.kind,
-            input.state,
-            input.fingerprint,
-          ]);
-          entries.set(
-            input.path,
-            JSON.stringify([entries.get(input.path) ?? null, tracked]),
-          );
-        }
-        return [...entries].map(([file, digest]) => ({ path: file, digest }));
-      };
-      const dependencies = [
-        ...previous.report.analysis.edges.flatMap((edge) =>
-          edge.to ? [{ from: edge.from, to: edge.to }] : [],
-        ),
-        ...previous.inputManifest.inputs.flatMap((input) =>
-          input.owners.map((owner) => ({ from: owner, to: input.path })),
-        ),
-      ];
-      plan = planInvalidation({
-        previous: combine(previousFingerprint, previous.inputManifest),
-        current: combine(before, currentManifest),
-        dependencies,
-        complete: true,
-      });
-      if (plan.added.length || plan.removed.length)
-        fallbackReasons.push('Input added, deleted, or renamed');
-      const known = new Set(previous.report.analysis.files);
-      if (plan.changed.some((file) => !known.has(file)))
-        fallbackReasons.push(
-          'Configuration, resolution probe, or other non-source input changed',
-        );
-      if (
-        plan.changed.some(
-          (file) =>
-            known.has(file) &&
-            (!this.#sourceCache?.isSafeModule(path.join(this.root, file)) ||
-              !isSafeModuleText(file, before.changedText.get(file) ?? '')),
-        )
-      )
-        fallbackReasons.push('Global or unsupported source change');
-      if (!plan.changed.length)
-        fallbackReasons.push('No supported source modification identified');
-    } else if (previous) {
-      fallbackReasons.push(
-        'Previous generation or current inputs could not be verified',
-      );
-    }
-    const incremental =
-      !!plan &&
-      fallbackReasons.length === 0 &&
-      !!this.#sourceCache &&
-      !forceFullRebuild;
-    const sourceCache = new CompilerSourceCache(
-      incremental ? this.#sourceCache : undefined,
-    );
 
     const work = (async () => {
       let after: DiscoveryFingerprint | undefined;
@@ -308,6 +400,11 @@ export class AnalysisSession {
         let overrideStatus: PersistentCacheStatus | undefined;
 
         if (this.#persistentCacheEnabled && !previous && !forceFullRebuild) {
+          emit({
+            type: 'stage-start',
+            stage: 'cache-verification',
+            message: 'Verifying persistent analysis cache',
+          });
           const loadCache = async () => {
             const loaded = await loadPersistentCache(this.root, {
               configFile,
@@ -328,6 +425,11 @@ export class AnalysisSession {
           if (cachePlan.cacheStatus === 'unsafe') {
             overrideStatus = 'unsafe';
           }
+          emit({
+            type: 'stage-complete',
+            stage: 'cache-verification',
+            message: `Persistent cache: ${cachePlan.cacheStatus}`,
+          });
         } else if (forceFullRebuild) {
           extraCacheFallbackReasons.push('Forced index rebuild');
         }
@@ -355,12 +457,20 @@ export class AnalysisSession {
 
         const report = await checkWorkspace(
           this.root,
-          this.#options,
+          {
+            ...this.#options,
+            onProgress: emit,
+          },
           tracker,
           sourceCache,
           hints,
         );
 
+        emit({
+          type: 'stage-start',
+          stage: 'freshness-verification',
+          message: 'Verifying post-analysis workspace freshness',
+        });
         after = timings
           ? timings.measure('discoveryFingerprint', () =>
               fingerprintWorkspace(this.root, undefined, {
@@ -375,6 +485,13 @@ export class AnalysisSession {
           after !== undefined &&
           before.digest === after.digest &&
           verify(tracker);
+        emit({
+          type: 'stage-complete',
+          stage: 'freshness-verification',
+          message: verified
+            ? 'Verified post-analysis freshness'
+            : 'Workspace freshness not verified',
+        });
         const inventory =
           verified && after
             ? {
@@ -431,6 +548,11 @@ export class AnalysisSession {
           overrideStatus !== 'unsafe' &&
           !generationAlreadyPublished
         ) {
+          emit({
+            type: 'stage-start',
+            stage: 'snapshot-publication',
+            message: 'Publishing persistent cache generation',
+          });
           try {
             const payload = buildCacheGenerationPayload({
               root: this.root,
@@ -467,6 +589,15 @@ export class AnalysisSession {
                 `Persistent cache write skipped: ${error instanceof Error ? error.message : String(error)}`,
               );
             }
+          } finally {
+            emit({
+              type: 'stage-complete',
+              stage: 'snapshot-publication',
+              message:
+                overrideStatus === 'unsafe'
+                  ? 'Skipped unsafe persistent cache target'
+                  : 'Published persistent cache generation',
+            });
           }
         }
 
@@ -520,23 +651,30 @@ export class AnalysisSession {
     })();
     this.#inFlight = work;
     const clearInFlight = () => {
-      if (this.#inFlight === work) this.#inFlight = undefined;
+      if (this.#inFlight === work) {
+        this.#inFlight = undefined;
+        this.#inFlightProgressCallbacks = undefined;
+      }
     };
     void work.then(clearInFlight, clearInFlight);
     return work;
   }
 
   /** Verify cached inputs; a changed or unverifiable cache triggers a full scan. */
-  async getSnapshot(): Promise<AnalysisSessionSnapshot> {
+  async getSnapshot(
+    options: SessionQueryOptions = {},
+  ): Promise<AnalysisSessionSnapshot> {
     return copySnapshot(
-      await this.getInternalSnapshot(),
+      await this.getInternalSnapshot(options.onProgress),
       this.#options.timings,
     );
   }
 
   /** Verify freshness and return only overview values, without exposing cached data. */
-  async getOverview(): Promise<AnalysisSessionOverview> {
-    const snapshot = await this.getInternalSnapshot();
+  async getOverview(
+    options: SessionQueryOptions = {},
+  ): Promise<AnalysisSessionOverview> {
+    const snapshot = await this.getInternalSnapshot(options.onProgress);
     const { analysis, check } = snapshot.report;
     return {
       freshness: snapshot.freshness,
@@ -560,11 +698,25 @@ export class AnalysisSession {
     };
   }
 
-  private async getInternalSnapshot(): Promise<AnalysisSessionSnapshot> {
+  private async getInternalSnapshot(
+    onProgress?: AnalysisProgressCallback,
+  ): Promise<AnalysisSessionSnapshot> {
     const timings = this.#options.timings;
-    if (this.#inFlight) return this.#inFlight;
+    if (this.#inFlight) {
+      const detach = this.#attachInFlightProgress(onProgress);
+      return this.#inFlight.finally(detach);
+    }
     if (this.#snapshot && this.#fingerprint) {
       const tracker = this.#tracker;
+      const localCallbacks = onProgress ? new Set([onProgress]) : undefined;
+      this.#emitProgress(
+        {
+          type: 'stage-start',
+          stage: 'freshness-verification',
+          message: 'Verifying cached snapshot freshness',
+        },
+        localCallbacks,
+      );
       const sample = () =>
         fingerprintWorkspace(this.root, this.#fingerprint, {
           retainTexts: true,
@@ -572,14 +724,24 @@ export class AnalysisSession {
       const current = timings
         ? timings.measure('discoveryFingerprint', sample)
         : sample();
-      if (
+      const verifiedReuse =
         current !== undefined &&
         current.digest === this.#fingerprint.digest &&
         tracker &&
         (timings
           ? timings.measure('trackedInputVerification', () => tracker.verify())
-          : tracker.verify())
-      ) {
+          : tracker.verify());
+      this.#emitProgress(
+        {
+          type: 'stage-complete',
+          stage: 'freshness-verification',
+          message: verifiedReuse
+            ? 'Verified in-memory snapshot is fresh'
+            : 'Workspace changes detected; refreshing analysis',
+        },
+        localCallbacks,
+      );
+      if (verifiedReuse && current) {
         stripTransientFingerprintTexts(current);
         return {
           ...this.#snapshot,
@@ -613,8 +775,9 @@ export class AnalysisSession {
           },
         };
       }
-      if (current) return this.refreshWithFingerprint(current);
+      if (current)
+        return this.refreshWithFingerprint(current, false, onProgress);
     }
-    return this.refreshWithFingerprint();
+    return this.refreshWithFingerprint(undefined, false, onProgress);
   }
 }

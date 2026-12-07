@@ -3,14 +3,39 @@
  * Public contracts for Phase 3 agent-facing features.
  */
 
+export type ContextProfile = 'compact' | 'standard' | 'detailed';
+
+export type ContextTaskKind =
+  | 'auto'
+  | 'edit'
+  | 'add-feature'
+  | 'refactor'
+  | 'fix-violation'
+  | 'investigate-dependency';
+
+export interface ContextTokenEstimate {
+  /** Deterministic chars/4 heuristic; not an exact model tokenizer count. */
+  readonly estimatedTokens: number;
+  readonly budgetTokens: number;
+  readonly chars: number;
+  readonly bytes: number;
+  readonly method: 'json-chars-div-4-heuristic';
+}
+
 export interface ContextRetrievalRequest {
   readonly root: string;
   readonly targetFiles?: readonly string[];
   readonly query?: string;
+  readonly profile?: ContextProfile;
+  readonly taskKind?: ContextTaskKind;
   readonly maxTokens?: number;
   readonly maxFiles?: number;
   readonly includeTests?: boolean;
   readonly includeImpact?: boolean;
+  readonly includeReasons?: boolean;
+  readonly includeScores?: boolean;
+  readonly includeEffectiveRules?: boolean | 'active';
+  readonly includeLimitations?: boolean;
   /** Static graph expansion depth, 0–5; defaults to 1. */
   readonly traversalDepth?: number;
   /** Optional ranking signal weights; each must be an integer from 0 to 1000. */
@@ -61,8 +86,8 @@ export interface ContextFileEntry {
     readonly hasSuffix: boolean;
     readonly stripAllExtensions: boolean;
   }[];
-  readonly relevanceReason: string;
-  readonly score: number;
+  readonly relevanceReason?: string;
+  readonly score?: number;
 }
 
 export interface ContextModuleReference {
@@ -77,6 +102,8 @@ export interface ContextBundle {
   readonly files: readonly ContextFileEntry[];
   readonly boundaryConstraints: readonly string[];
   readonly truncated: boolean;
+  readonly profile?: ContextProfile;
+  readonly taskKind?: Exclude<ContextTaskKind, 'auto'>;
   readonly task?: string;
   readonly relevantPackages?: readonly string[];
   readonly relevantModules?: readonly ContextModuleReference[];
@@ -90,8 +117,9 @@ export interface ContextBundle {
     column: number;
   }[];
   readonly limitations?: readonly string[];
-  /** Approximate JSON response size in tokens, not a model-specific tokenizer count. */
+  /** Approximate JSON response size in tokens (chars/4 heuristic), not a model-specific tokenizer count. */
   readonly estimatedTokens?: number;
+  readonly tokenEstimate?: ContextTokenEstimate;
   /** Findings affecting selected files; messages and configuration text are excluded. */
   readonly violations?: readonly {
     readonly ruleId: string;
@@ -108,6 +136,7 @@ export interface BuiltContextBundle extends ContextBundle {
   readonly symbols: NonNullable<ContextBundle['symbols']>;
   readonly limitations: readonly string[];
   readonly estimatedTokens: number;
+  readonly tokenEstimate: ContextTokenEstimate;
   readonly violations: NonNullable<ContextBundle['violations']>;
   readonly relevantPackages: readonly string[];
   readonly relevantModules: readonly ContextModuleReference[];

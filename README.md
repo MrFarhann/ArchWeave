@@ -57,7 +57,8 @@ Every capability below explicitly distinguishes what is usable today from what r
 | --- | --- | --- | --- |
 | **Phase 1 — Core Engine** | JS/TS file discovery, nested `.gitignore`, `.env*` & symlink containment, ESM/CJS/type-only edge extraction, partial TypeScript checker references, workspace & `exports`/`outDir` resolution, SHA-256 `GraphSnapshot` & cycle detection | **Preview Implemented** | Complex dynamic imports, unusual `exports` maps, and workspace aliases without matching names remain partial. |
 | **Phase 2 — Governance** | 9 architecture presets, 13 built-in rules (with RE2JS safe naming checks), workspace/package/path overrides, `.archweave/baseline.json` create/compare, CI exit codes (`0`, `1`, `2`) | **Preview Implemented** | Duplicate indistinguishable violation occurrences cannot always be disambiguated after line insertions. |
-| **Phase 3 — Agent Intelligence** | `context`, `suggest-location`, `agents init`/`sync` (`--dry-run`), Git working-tree change selection (`--changed`, `--staged`, `--base`), 21 read-only MCP stdio tools | **In Progress (Preview)** | Git modes select changed paths only and always evaluate the **current working tree** (`accepted: null` without a compatible complete baseline). |
+| **CLI & Enforcement (Phase 2 & 5)** | 9 presets, 13 rules, baseline create/compare, core-driven `stderr` progress spinner (`--no-progress`, strict `--json` stdout), structured human summaries | **Implemented (Preview)** | Progress suppression under CI/non-TTY/`NO_COLOR`/`--json`; duplicate indistinguishable findings remain approximate. |
+| **Phase 3 & 5 — Agent & MCP Intelligence** | `context` (`--profile compact\|standard\|detailed`, `--task`, `--no-tests`), `suggest-location`, `agents init`/`sync` (`--dry-run`), Git working-tree validation, 21 read-only MCP tools (`--tool-profile all\|core`, `detail` levels, `notifications/progress`) | **In Progress (Preview)** | Git modes select changed paths only and evaluate the **current working tree** (`accepted: null` without a compatible complete baseline). |
 | **Phase 4.1–4.3 — Session & Incremental Compiler** | Point-in-time `DiscoveryFingerprint`, explicit incomplete `AnalysisInputManifest` (`complete: false`), reverse-dependency invalidation planner, in-memory `oldProgram` syntax reuse for narrow ordinary module edits | **In Progress (Partial)** | Semantic reference extraction, graph building, rules, and baselines always recompute in full; unsupported edits trigger full parse fallback. |
 | **Phase 4.4 — Persistent Cache & Indexing** | `.archweave/cache/` (`metadata.json` + up to 5 retained `generations/*.json`), symlink containment, atomic lock-coordinated writes, `index` / `cache` CLI commands, MCP `get_index_status` & `get_cache_status` | **Implemented (Preview)** | Uses the `recompute-semantic-and-architecture` trust model: verified pre-semantic discovery/workspace/compiler-config/input records reuse across processes; semantic & rule checks recompute from live disk. **Phase 4 is NOT complete.** |
 | **Phase 4 Remaining** | Cross-process semantic/graph caching, `snapshot` / `drift` CLI & MCP workflows, live `watch` mode, staged/historical Git AST analysis | **Not Implemented** | Internal paginated snapshot storage prototype exists in `@archweave/core`, not exposed as CLI/MCP commands yet. |
@@ -175,17 +176,17 @@ All analysis commands share `@archweave/core` services, emit pure machine-readab
 | | `graph [directory]` | Emit directed `GraphSnapshot` edges and cycles (`--json`) |
 | | `search <query> [directory]` | Case-insensitive symbol search across discovered sources |
 | | `dependencies <file>` / `dependents <file>` / `impact <file>` | Reachable static dependencies/dependents (`--depth`, `--runtime-only`, `--json`) |
-| **Enforcement** | `check [directory]` | Run rules (`--preset`, `--config`, `--baseline [path]`, `--changed`, `--staged`, `--base <ref>`, `--json`) |
+| **Enforcement** | `check [directory]` | Run rules (`--preset`, `--config`, `--baseline [path]`, `--changed`, `--staged`, `--base <ref>`, `--no-progress`, `--json`) |
 | | `baseline create [directory]` / `baseline compare [directory]` | Create or diff `.archweave/baseline.json` (`existing`, `new`, `resolved`, `stale`) |
 | **Persistent Cache** | `index [directory]` | Build or update `.archweave/cache/` via `AnalysisSession` |
 | | `index rebuild [directory]` | Safely clear validated cache and force a clean full rebuild |
 | | `index status [directory]` | Inspect cache freshness (`hit`, `partial-hit`, `miss`, `incompatible`, `corrupted`, `unsafe`) without mutating disk |
 | | `cache status [directory]` | Inspect schema/tool versions, disk size limits, retained generations, and trust model |
 | | `cache clear [directory]` | Safely delete only validated `.archweave/cache/` files; preserves `baseline.json`, `snapshots/`, `AGENTS.md`, config, and sources |
-| **Agent & MCP** | `context <query> [directory]` | Deterministic graph-expanded task context (`--max-files`, `--max-tokens`, `--depth 0..5`, `--impact`, `--ranking-weights`) |
+| **Agent & MCP** | `context <query> [directory]` | Task-oriented deterministic context (`--profile compact\|standard\|detailed`, `--task`, `--no-tests`, `--max-files`, `--max-tokens`, `--depth 0..5`, `--impact`, `--ranking-weights`) |
 | | `suggest-location [directory]` | Evidence-backed target path candidates (`--package`, `--module`, `--entity-type`, `--name`) |
 | | `agents init` / `agents sync [directory]` | Plan and preview (`--dry-run`) or apply managed sections in `AGENTS.md` and local skills |
-| | `mcp serve [directory]` | Launch local read-only stdio MCP server (`stdout` reserved for MCP protocol) |
+| | `mcp serve [directory]` | Launch local read-only stdio MCP server (`--tool-profile all\|core`; `stdout` reserved for MCP protocol) |
 
 > **Not implemented in CLI yet**: `snapshot`, `drift`, and `watch`.
 
@@ -241,12 +242,12 @@ codex mcp add archweave -- node "/absolute/path/to/ArchWeave/packages/cli/dist/i
 codex mcp list
 ```
 
-### 21 Registered Read-Only Tools
+### 21 Registered Read-Only Tools (`--tool-profile all|core`)
 
-- **Session & Index Status**: `refresh_project`, `get_project_overview`, `get_index_status`, `get_cache_status`
-- **Workspace & Architecture**: `get_workspace_packages`, `get_frameworks`, `get_architecture`, `get_rules`, `get_violations`, `get_baseline_status`
-- **Symbols, Graph & Impact**: `search_symbols`, `get_symbol`, `get_dependencies`, `get_dependents`, `analyze_impact`, `get_dependency_path`
-- **Agent Guidance & Change Validation**: `get_context_pack`, `get_module_context`, `suggest_file_location`, `get_similar_modules`, `validate_changes`
+- **Core profile (11 essential daily tools under `--tool-profile core`)**: `get_project_overview`, `refresh_project`, `get_architecture`, `get_violations`, `search_symbols`, `get_context_pack`, `get_dependencies`, `get_dependents`, `suggest_file_location`, `validate_changes`, `get_index_status`
+- **Additional specialized tools (enabled by default under `--tool-profile all`)**: `get_workspace_packages`, `get_frameworks`, `get_rules`, `get_symbol`, `get_module_context`, `analyze_impact`, `get_dependency_path`, `get_baseline_status`, `get_similar_modules`, `get_cache_status`
+
+Payload-heavy tools support `detail: "compact" | "standard" | "detailed"` (default `"standard"`), `get_context_pack`/`get_module_context` support `profile`, and analysis-backed tools emit standard monotonic MCP `notifications/progress` when `_meta.progressToken` is supplied. See [docs/MCP_SPEC.md](docs/MCP_SPEC.md).
 
 > **Internal cache writes note**: All 21 tools carry `readOnlyHint: true`, exclude cache-deletion commands, and never modify source files, configuration, or baselines. Running analysis tools through `AnalysisSession` may publish/update validated records in `.archweave/cache/`. `get_index_status` and `get_cache_status` inspect cache state passively without mutating any files.
 
@@ -272,10 +273,17 @@ Full local verification (Windows x64, Node `v22.18.0`, pnpm `10.15.1`):
 pnpm install --frozen-lockfile
 pnpm build
 pnpm typecheck
-pnpm lint        # Biome check across 183 files: 0 errors, 0 warnings
-pnpm test        # 37 test files passed (202 tests passed)
+pnpm lint        # Biome check across 197 files: 0 errors, 0 warnings
+pnpm test        # 41 test files passed (215 tests passed)
 node packages/cli/dist/index.js check
 ```
+
+### Phase 5 MCP Token Efficiency & Context Benchmark Summary
+
+Measured locally (Windows x64, Node `v22.18.0`) on the 15-file TypeScript fixture ([docs/BENCHMARKS.md](docs/BENCHMARKS.md); token figures use `Math.ceil(chars / 4)`, not a model BPE tokenizer):
+
+- **MCP responses (22-call suite)**: `75,957 B` (`~18,999` heuristic tokens, `160,110 B` wire) in pre-Phase-5 baseline dropped to **`38,306 B`** (`~9,584`, **`-49.6%`**) under default `standard-all` and **`23,829 B`** (`~5,965`, **`-68.6%`**) under `compact-all`. `--tool-profile core` reduces exposed definitions from `21` (`11,031 B`) to `11` (`6,235 B`, **`-44.8%`** vs baseline `11,293 B`).
+- **Context retrieval (`tasks.json`, `k=5`)**: curated recall@5 improved from `0.917` to **`1.000`** (`precision@5`: `0.600` -> **`0.667`**), and `profile-compact` averages **`2,448 B`** (`~612` heuristic tokens, `-58.3%`); across 7 realistic coding-agent tasks (`realistic-tasks.json`), `profile-standard` achieves **`recall@5 = 1.000`** and `profile-compact` averages **`2,979.57 B`** (`~745` heuristic tokens).
 
 ### Phase 4.4 Persistent Cache Cross-Process Benchmark Summary
 

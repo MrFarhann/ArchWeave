@@ -1,0 +1,1483 @@
+{
+  "methodology": {
+    "description": "Synthetic curated fixture, warm context retrieval on a single cached workspace analysis; precision denominator is K. Token counts use deterministic chars/4 heuristic.",
+    "k": 5,
+    "iterations": 3,
+    "tasks": 6,
+    "tasksFile": "tasks.json",
+    "sourceFiles": 15,
+    "analysisRuns": 1,
+    "warmupsPerTask": 1
+  },
+  "environment": {
+    "node": "v22.18.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13400F",
+    "archweaveVersion": "0.1.0"
+  },
+  "analysisMs": 74.25190000000003,
+  "modes": {
+    "legacy-baseline-params": {
+      "meanPrecisionAtK": 0.6666666666666666,
+      "meanRecallAtK": 1,
+      "taskCoverage": 1,
+      "constraintRecall": 1,
+      "truncationRate": 0.8333333333333334,
+      "meanResultBytes": 5868.166666666667,
+      "meanResultChars": 5868.166666666667,
+      "meanEstimatedTokensHeuristic": 1467.3333333333333,
+      "retrievalMs": {
+        "p50": 0.8465999999999667,
+        "p95": 1.4676999999999794,
+        "samples": 18
+      }
+    },
+    "profile-compact": {
+      "meanPrecisionAtK": 0.4666666666666666,
+      "meanRecallAtK": 0.6666666666666666,
+      "taskCoverage": 1,
+      "constraintRecall": 1,
+      "truncationRate": 0,
+      "meanResultBytes": 2448,
+      "meanResultChars": 2448,
+      "meanEstimatedTokensHeuristic": 612.3333333333334,
+      "retrievalMs": {
+        "p50": 0.4942999999999529,
+        "p95": 1.0657999999999674,
+        "samples": 18
+      }
+    },
+    "profile-standard": {
+      "meanPrecisionAtK": 0.6333333333333334,
+      "meanRecallAtK": 0.9583333333333334,
+      "taskCoverage": 1,
+      "constraintRecall": 1,
+      "truncationRate": 0,
+      "meanResultBytes": 5953.333333333333,
+      "meanResultChars": 5953.333333333333,
+      "meanEstimatedTokensHeuristic": 1488.6666666666667,
+      "retrievalMs": {
+        "p50": 0.6026000000000522,
+        "p95": 1.1779000000000224,
+        "samples": 18
+      }
+    },
+    "profile-detailed": {
+      "meanPrecisionAtK": 0.6666666666666666,
+      "meanRecallAtK": 1,
+      "taskCoverage": 1,
+      "constraintRecall": 1,
+      "truncationRate": 0,
+      "meanResultBytes": 9288.5,
+      "meanResultChars": 9288.5,
+      "meanEstimatedTokensHeuristic": 2322.5,
+      "retrievalMs": {
+        "p50": 0.9517999999999347,
+        "p95": 1.5644999999999527,
+        "samples": 18
+      }
+    },
+    "tests-off-impact-off": {
+      "meanPrecisionAtK": 0.4666666666666666,
+      "meanRecallAtK": 0.6666666666666666,
+      "taskCoverage": 1,
+      "constraintRecall": 1,
+      "truncationRate": 0,
+      "meanResultBytes": 4346.666666666667,
+      "meanResultChars": 4346.666666666667,
+      "meanEstimatedTokensHeuristic": 1087,
+      "retrievalMs": {
+        "p50": 0.48699999999996635,
+        "p95": 0.8259000000000469,
+        "samples": 18
+      }
+    },
+    "tests-on-impact-on": {
+      "meanPrecisionAtK": 0.6666666666666666,
+      "meanRecallAtK": 1,
+      "taskCoverage": 1,
+      "constraintRecall": 1,
+      "truncationRate": 0.8333333333333334,
+      "meanResultBytes": 5868.166666666667,
+      "meanResultChars": 5868.166666666667,
+      "meanEstimatedTokensHeuristic": 1467.3333333333333,
+      "retrievalMs": {
+        "p50": 0.6272999999999911,
+        "p95": 0.9201000000000477,
+        "samples": 18
+      }
+    },
+    "minimal-metadata": {
+      "meanPrecisionAtK": 0.6666666666666666,
+      "meanRecallAtK": 1,
+      "taskCoverage": 1,
+      "constraintRecall": 1,
+      "truncationRate": 0.8333333333333334,
+      "meanResultBytes": 3393.8333333333335,
+      "meanResultChars": 3393.8333333333335,
+      "meanEstimatedTokensHeuristic": 848.8333333333334,
+      "retrievalMs": {
+        "p50": 0.49919999999997344,
+        "p95": 1.2852000000000317,
+        "samples": 18
+      }
+    }
+  },
+  "details": {
+    "legacy-baseline-params": {
+      "summary": {
+        "meanPrecisionAtK": 0.6666666666666666,
+        "meanRecallAtK": 1,
+        "taskCoverage": 1,
+        "constraintRecall": 1,
+        "truncationRate": 0.8333333333333334,
+        "meanResultBytes": 5868.166666666667,
+        "meanResultChars": 5868.166666666667,
+        "meanEstimatedTokensHeuristic": 1467.3333333333333,
+        "retrievalMs": {
+          "p50": 0.8465999999999667,
+          "p95": 1.4676999999999794,
+          "samples": 18
+        }
+      },
+      "tasks": [
+        {
+          "id": "authentication",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/auth/login.ts",
+            "src/features/auth/index.ts",
+            "src/features/auth/__tests__/login.ts",
+            "src/shared/token.ts"
+          ],
+          "resultBytes": 4835,
+          "resultChars": 4835,
+          "estimatedTokensHeuristic": 1209,
+          "reportedEstimatedTokens": 1209,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.991800000000012,
+            "p95": 1.4676999999999794
+          }
+        },
+        {
+          "id": "payment",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 6284,
+          "resultChars": 6284,
+          "estimatedTokensHeuristic": 1571,
+          "reportedEstimatedTokens": 1571,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.8465999999999667,
+            "p95": 0.8619999999999663
+          }
+        },
+        {
+          "id": "refund",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/refund.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/index.ts",
+            "src/features/payments/__tests__/refund.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 6246,
+          "resultChars": 6246,
+          "estimatedTokensHeuristic": 1562,
+          "reportedEstimatedTokens": 1562,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.7275000000000205,
+            "p95": 0.8192999999999984
+          }
+        },
+        {
+          "id": "shared-utility",
+          "taskKind": "edit",
+          "hits": 2,
+          "precisionAtK": 0.4,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/money.ts",
+            "src/shared/notification-service.ts",
+            "src/shared/token.ts",
+            "src/shared/__tests__/money.ts",
+            "src/shared/__tests__/notification-service.ts"
+          ],
+          "resultBytes": 4995,
+          "resultChars": 4995,
+          "estimatedTokensHeuristic": 1249,
+          "reportedEstimatedTokens": 1249,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.8431000000000495,
+            "p95": 0.9656999999999698
+          }
+        },
+        {
+          "id": "service",
+          "taskKind": "edit",
+          "hits": 2,
+          "precisionAtK": 0.4,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/notification-service.ts",
+            "src/shared/__tests__/notification-service.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 5551,
+          "resultChars": 5551,
+          "estimatedTokensHeuristic": 1388,
+          "reportedEstimatedTokens": 1388,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.7658000000000129,
+            "p95": 1.0148000000000366
+          }
+        },
+        {
+          "id": "cross-feature-boundary",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 1,
+            "expected": 1,
+            "recall": 1
+          },
+          "returnedFiles": [
+            "src/features/checkout/checkout.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/features/checkout/__tests__/checkout.ts"
+          ],
+          "resultBytes": 7298,
+          "resultChars": 7298,
+          "estimatedTokensHeuristic": 1825,
+          "reportedEstimatedTokens": 1825,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.8765000000000782,
+            "p95": 0.8999999999999773
+          }
+        }
+      ]
+    },
+    "profile-compact": {
+      "summary": {
+        "meanPrecisionAtK": 0.4666666666666666,
+        "meanRecallAtK": 0.6666666666666666,
+        "taskCoverage": 1,
+        "constraintRecall": 1,
+        "truncationRate": 0,
+        "meanResultBytes": 2448,
+        "meanResultChars": 2448,
+        "meanEstimatedTokensHeuristic": 612.3333333333334,
+        "retrievalMs": {
+          "p50": 0.4942999999999529,
+          "p95": 1.0657999999999674,
+          "samples": 18
+        }
+      },
+      "tasks": [
+        {
+          "id": "authentication",
+          "taskKind": "edit",
+          "hits": 3,
+          "precisionAtK": 0.6,
+          "recallAtK": 0.75,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/auth/login.ts",
+            "src/features/auth/index.ts",
+            "src/shared/token.ts"
+          ],
+          "resultBytes": 2003,
+          "resultChars": 2003,
+          "estimatedTokensHeuristic": 501,
+          "reportedEstimatedTokens": 501,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.46620000000007167,
+            "p95": 0.5249999999999773
+          }
+        },
+        {
+          "id": "payment",
+          "taskKind": "edit",
+          "hits": 3,
+          "precisionAtK": 0.6,
+          "recallAtK": 0.75,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 2707,
+          "resultChars": 2707,
+          "estimatedTokensHeuristic": 677,
+          "reportedEstimatedTokens": 677,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.51400000000001,
+            "p95": 0.519800000000032
+          }
+        },
+        {
+          "id": "refund",
+          "taskKind": "edit",
+          "hits": 3,
+          "precisionAtK": 0.6,
+          "recallAtK": 0.75,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/refund.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/index.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 2707,
+          "resultChars": 2707,
+          "estimatedTokensHeuristic": 677,
+          "reportedEstimatedTokens": 677,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.4739999999999327,
+            "p95": 0.5878999999999905
+          }
+        },
+        {
+          "id": "shared-utility",
+          "taskKind": "edit",
+          "hits": 1,
+          "precisionAtK": 0.2,
+          "recallAtK": 0.5,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/money.ts",
+            "src/shared/notification-service.ts",
+            "src/shared/token.ts"
+          ],
+          "resultBytes": 1526,
+          "resultChars": 1526,
+          "estimatedTokensHeuristic": 382,
+          "reportedEstimatedTokens": 382,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.4942999999999529,
+            "p95": 0.5093999999999141
+          }
+        },
+        {
+          "id": "service",
+          "taskKind": "edit",
+          "hits": 1,
+          "precisionAtK": 0.2,
+          "recallAtK": 0.5,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/notification-service.ts",
+            "src/features/payments/payment-service.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 1920,
+          "resultChars": 1920,
+          "estimatedTokensHeuristic": 480,
+          "reportedEstimatedTokens": 480,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.4675999999999476,
+            "p95": 1.0657999999999674
+          }
+        },
+        {
+          "id": "cross-feature-boundary",
+          "taskKind": "edit",
+          "hits": 3,
+          "precisionAtK": 0.6,
+          "recallAtK": 0.75,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 1,
+            "expected": 1,
+            "recall": 1
+          },
+          "returnedFiles": [
+            "src/features/checkout/checkout.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 3825,
+          "resultChars": 3825,
+          "estimatedTokensHeuristic": 957,
+          "reportedEstimatedTokens": 957,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.5748999999999569,
+            "p95": 0.6820000000000164
+          }
+        }
+      ]
+    },
+    "profile-standard": {
+      "summary": {
+        "meanPrecisionAtK": 0.6333333333333334,
+        "meanRecallAtK": 0.9583333333333334,
+        "taskCoverage": 1,
+        "constraintRecall": 1,
+        "truncationRate": 0,
+        "meanResultBytes": 5953.333333333333,
+        "meanResultChars": 5953.333333333333,
+        "meanEstimatedTokensHeuristic": 1488.6666666666667,
+        "retrievalMs": {
+          "p50": 0.6026000000000522,
+          "p95": 1.1779000000000224,
+          "samples": 18
+        }
+      },
+      "tasks": [
+        {
+          "id": "authentication",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/auth/login.ts",
+            "src/features/auth/index.ts",
+            "src/features/auth/__tests__/login.ts",
+            "src/shared/token.ts"
+          ],
+          "resultBytes": 4240,
+          "resultChars": 4240,
+          "estimatedTokensHeuristic": 1060,
+          "reportedEstimatedTokens": 1060,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.5516000000000076,
+            "p95": 0.6026000000000522
+          }
+        },
+        {
+          "id": "payment",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/shared/money.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/features/payments/__tests__/refund.ts"
+          ],
+          "resultBytes": 6518,
+          "resultChars": 6518,
+          "estimatedTokensHeuristic": 1630,
+          "reportedEstimatedTokens": 1630,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.6421000000000276,
+            "p95": 0.6751000000000431
+          }
+        },
+        {
+          "id": "refund",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/refund.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/index.ts",
+            "src/shared/money.ts",
+            "src/features/payments/__tests__/refund.ts",
+            "src/features/payments/__tests__/payment-service.ts"
+          ],
+          "resultBytes": 6525,
+          "resultChars": 6525,
+          "estimatedTokensHeuristic": 1632,
+          "reportedEstimatedTokens": 1632,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.6399999999999864,
+            "p95": 0.6789999999999736
+          }
+        },
+        {
+          "id": "shared-utility",
+          "taskKind": "edit",
+          "hits": 2,
+          "precisionAtK": 0.4,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/money.ts",
+            "src/shared/notification-service.ts",
+            "src/shared/token.ts",
+            "src/shared/__tests__/money.ts",
+            "src/shared/__tests__/notification-service.ts"
+          ],
+          "resultBytes": 4420,
+          "resultChars": 4420,
+          "estimatedTokensHeuristic": 1105,
+          "reportedEstimatedTokens": 1105,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.5751000000000204,
+            "p95": 0.5810999999999922
+          }
+        },
+        {
+          "id": "service",
+          "taskKind": "edit",
+          "hits": 2,
+          "precisionAtK": 0.4,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/notification-service.ts",
+            "src/shared/__tests__/notification-service.ts",
+            "src/features/payments/payment-service.ts",
+            "src/shared/money.ts",
+            "src/features/payments/__tests__/payment-service.ts"
+          ],
+          "resultBytes": 4843,
+          "resultChars": 4843,
+          "estimatedTokensHeuristic": 1211,
+          "reportedEstimatedTokens": 1211,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.5593000000000075,
+            "p95": 0.573699999999917
+          }
+        },
+        {
+          "id": "cross-feature-boundary",
+          "taskKind": "edit",
+          "hits": 3,
+          "precisionAtK": 0.6,
+          "recallAtK": 0.75,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 1,
+            "expected": 1,
+            "recall": 1
+          },
+          "returnedFiles": [
+            "src/features/checkout/checkout.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/shared/money.ts",
+            "src/features/checkout/__tests__/checkout.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/features/payments/__tests__/refund.ts"
+          ],
+          "resultBytes": 9174,
+          "resultChars": 9174,
+          "estimatedTokensHeuristic": 2294,
+          "reportedEstimatedTokens": 2294,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 1.1441999999999553,
+            "p95": 1.1779000000000224
+          }
+        }
+      ]
+    },
+    "profile-detailed": {
+      "summary": {
+        "meanPrecisionAtK": 0.6666666666666666,
+        "meanRecallAtK": 1,
+        "taskCoverage": 1,
+        "constraintRecall": 1,
+        "truncationRate": 0,
+        "meanResultBytes": 9288.5,
+        "meanResultChars": 9288.5,
+        "meanEstimatedTokensHeuristic": 2322.5,
+        "retrievalMs": {
+          "p50": 0.9517999999999347,
+          "p95": 1.5644999999999527,
+          "samples": 18
+        }
+      },
+      "tasks": [
+        {
+          "id": "authentication",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/auth/login.ts",
+            "src/features/auth/index.ts",
+            "src/features/auth/__tests__/login.ts",
+            "src/shared/token.ts"
+          ],
+          "resultBytes": 4873,
+          "resultChars": 4873,
+          "estimatedTokensHeuristic": 1219,
+          "reportedEstimatedTokens": 1219,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.5721999999999525,
+            "p95": 0.5806999999999789
+          }
+        },
+        {
+          "id": "payment",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/shared/money.ts",
+            "src/features/payments/__tests__/refund.ts",
+            "src/features/checkout/checkout.ts",
+            "src/features/checkout/__tests__/checkout.ts"
+          ],
+          "resultBytes": 9927,
+          "resultChars": 9927,
+          "estimatedTokensHeuristic": 2482,
+          "reportedEstimatedTokens": 2482,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.9517999999999347,
+            "p95": 0.9728000000000065
+          }
+        },
+        {
+          "id": "refund",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/refund.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/index.ts",
+            "src/features/payments/__tests__/refund.ts",
+            "src/shared/money.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/features/checkout/checkout.ts",
+            "src/features/checkout/__tests__/checkout.ts"
+          ],
+          "resultBytes": 9934,
+          "resultChars": 9934,
+          "estimatedTokensHeuristic": 2484,
+          "reportedEstimatedTokens": 2484,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 1.0883000000000038,
+            "p95": 1.2291999999999916
+          }
+        },
+        {
+          "id": "shared-utility",
+          "taskKind": "edit",
+          "hits": 2,
+          "precisionAtK": 0.4,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/money.ts",
+            "src/shared/notification-service.ts",
+            "src/shared/token.ts",
+            "src/shared/__tests__/money.ts",
+            "src/shared/__tests__/notification-service.ts",
+            "src/features/auth/login.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/auth/__tests__/login.ts",
+            "src/features/auth/index.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/features/payments/__tests__/refund.ts",
+            "src/features/payments/index.ts"
+          ],
+          "resultBytes": 12763,
+          "resultChars": 12763,
+          "estimatedTokensHeuristic": 3191,
+          "reportedEstimatedTokens": 3191,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 1.3419000000000096,
+            "p95": 1.5644999999999527
+          }
+        },
+        {
+          "id": "service",
+          "taskKind": "edit",
+          "hits": 2,
+          "precisionAtK": 0.4,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/notification-service.ts",
+            "src/shared/__tests__/notification-service.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/shared/money.ts",
+            "src/features/payments/index.ts",
+            "src/features/checkout/checkout.ts"
+          ],
+          "resultBytes": 7983,
+          "resultChars": 7983,
+          "estimatedTokensHeuristic": 1996,
+          "reportedEstimatedTokens": 1996,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.7800999999999476,
+            "p95": 0.8703000000000429
+          }
+        },
+        {
+          "id": "cross-feature-boundary",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 1,
+            "expected": 1,
+            "recall": 1
+          },
+          "returnedFiles": [
+            "src/features/checkout/checkout.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/features/checkout/__tests__/checkout.ts",
+            "src/shared/money.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/features/payments/__tests__/refund.ts"
+          ],
+          "resultBytes": 10251,
+          "resultChars": 10251,
+          "estimatedTokensHeuristic": 2563,
+          "reportedEstimatedTokens": 2563,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.9912000000000489,
+            "p95": 0.9949000000000296
+          }
+        }
+      ]
+    },
+    "tests-off-impact-off": {
+      "summary": {
+        "meanPrecisionAtK": 0.4666666666666666,
+        "meanRecallAtK": 0.6666666666666666,
+        "taskCoverage": 1,
+        "constraintRecall": 1,
+        "truncationRate": 0,
+        "meanResultBytes": 4346.666666666667,
+        "meanResultChars": 4346.666666666667,
+        "meanEstimatedTokensHeuristic": 1087,
+        "retrievalMs": {
+          "p50": 0.48699999999996635,
+          "p95": 0.8259000000000469,
+          "samples": 18
+        }
+      },
+      "tasks": [
+        {
+          "id": "authentication",
+          "taskKind": "edit",
+          "hits": 3,
+          "precisionAtK": 0.6,
+          "recallAtK": 0.75,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/auth/login.ts",
+            "src/features/auth/index.ts",
+            "src/shared/token.ts"
+          ],
+          "resultBytes": 3523,
+          "resultChars": 3523,
+          "estimatedTokensHeuristic": 881,
+          "reportedEstimatedTokens": 881,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.45089999999993324,
+            "p95": 0.48699999999996635
+          }
+        },
+        {
+          "id": "payment",
+          "taskKind": "edit",
+          "hits": 3,
+          "precisionAtK": 0.6,
+          "recallAtK": 0.75,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 4814,
+          "resultChars": 4814,
+          "estimatedTokensHeuristic": 1204,
+          "reportedEstimatedTokens": 1204,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.5787000000000262,
+            "p95": 0.8259000000000469
+          }
+        },
+        {
+          "id": "refund",
+          "taskKind": "edit",
+          "hits": 3,
+          "precisionAtK": 0.6,
+          "recallAtK": 0.75,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/refund.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/index.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 4822,
+          "resultChars": 4822,
+          "estimatedTokensHeuristic": 1206,
+          "reportedEstimatedTokens": 1206,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.5942000000000007,
+            "p95": 0.678600000000074
+          }
+        },
+        {
+          "id": "shared-utility",
+          "taskKind": "edit",
+          "hits": 1,
+          "precisionAtK": 0.2,
+          "recallAtK": 0.5,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/money.ts",
+            "src/shared/notification-service.ts",
+            "src/shared/token.ts"
+          ],
+          "resultBytes": 3120,
+          "resultChars": 3120,
+          "estimatedTokensHeuristic": 780,
+          "reportedEstimatedTokens": 780,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.43509999999992033,
+            "p95": 0.44299999999998363
+          }
+        },
+        {
+          "id": "service",
+          "taskKind": "edit",
+          "hits": 1,
+          "precisionAtK": 0.2,
+          "recallAtK": 0.5,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/notification-service.ts",
+            "src/features/payments/payment-service.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 3359,
+          "resultChars": 3359,
+          "estimatedTokensHeuristic": 840,
+          "reportedEstimatedTokens": 840,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.4373000000000502,
+            "p95": 0.45699999999999363
+          }
+        },
+        {
+          "id": "cross-feature-boundary",
+          "taskKind": "edit",
+          "hits": 3,
+          "precisionAtK": 0.6,
+          "recallAtK": 0.75,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 1,
+            "expected": 1,
+            "recall": 1
+          },
+          "returnedFiles": [
+            "src/features/checkout/checkout.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 6442,
+          "resultChars": 6442,
+          "estimatedTokensHeuristic": 1611,
+          "reportedEstimatedTokens": 1611,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.6262000000000398,
+            "p95": 0.6620000000000346
+          }
+        }
+      ]
+    },
+    "tests-on-impact-on": {
+      "summary": {
+        "meanPrecisionAtK": 0.6666666666666666,
+        "meanRecallAtK": 1,
+        "taskCoverage": 1,
+        "constraintRecall": 1,
+        "truncationRate": 0.8333333333333334,
+        "meanResultBytes": 5868.166666666667,
+        "meanResultChars": 5868.166666666667,
+        "meanEstimatedTokensHeuristic": 1467.3333333333333,
+        "retrievalMs": {
+          "p50": 0.6272999999999911,
+          "p95": 0.9201000000000477,
+          "samples": 18
+        }
+      },
+      "tasks": [
+        {
+          "id": "authentication",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/auth/login.ts",
+            "src/features/auth/index.ts",
+            "src/features/auth/__tests__/login.ts",
+            "src/shared/token.ts"
+          ],
+          "resultBytes": 4835,
+          "resultChars": 4835,
+          "estimatedTokensHeuristic": 1209,
+          "reportedEstimatedTokens": 1209,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.6569999999999254,
+            "p95": 0.6945000000000618
+          }
+        },
+        {
+          "id": "payment",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 6284,
+          "resultChars": 6284,
+          "estimatedTokensHeuristic": 1571,
+          "reportedEstimatedTokens": 1571,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.6002000000000862,
+            "p95": 0.6385999999999967
+          }
+        },
+        {
+          "id": "refund",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/refund.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/index.ts",
+            "src/features/payments/__tests__/refund.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 6246,
+          "resultChars": 6246,
+          "estimatedTokensHeuristic": 1562,
+          "reportedEstimatedTokens": 1562,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.6036000000000286,
+            "p95": 0.6846000000000458
+          }
+        },
+        {
+          "id": "shared-utility",
+          "taskKind": "edit",
+          "hits": 2,
+          "precisionAtK": 0.4,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/money.ts",
+            "src/shared/notification-service.ts",
+            "src/shared/token.ts",
+            "src/shared/__tests__/money.ts",
+            "src/shared/__tests__/notification-service.ts"
+          ],
+          "resultBytes": 4995,
+          "resultChars": 4995,
+          "estimatedTokensHeuristic": 1249,
+          "reportedEstimatedTokens": 1249,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.6492999999999256,
+            "p95": 0.691599999999994
+          }
+        },
+        {
+          "id": "service",
+          "taskKind": "edit",
+          "hits": 2,
+          "precisionAtK": 0.4,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/notification-service.ts",
+            "src/shared/__tests__/notification-service.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 5551,
+          "resultChars": 5551,
+          "estimatedTokensHeuristic": 1388,
+          "reportedEstimatedTokens": 1388,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.5845999999999094,
+            "p95": 0.5942000000000007
+          }
+        },
+        {
+          "id": "cross-feature-boundary",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 1,
+            "expected": 1,
+            "recall": 1
+          },
+          "returnedFiles": [
+            "src/features/checkout/checkout.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/features/checkout/__tests__/checkout.ts"
+          ],
+          "resultBytes": 7298,
+          "resultChars": 7298,
+          "estimatedTokensHeuristic": 1825,
+          "reportedEstimatedTokens": 1825,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.7483999999999469,
+            "p95": 0.9201000000000477
+          }
+        }
+      ]
+    },
+    "minimal-metadata": {
+      "summary": {
+        "meanPrecisionAtK": 0.6666666666666666,
+        "meanRecallAtK": 1,
+        "taskCoverage": 1,
+        "constraintRecall": 1,
+        "truncationRate": 0.8333333333333334,
+        "meanResultBytes": 3393.8333333333335,
+        "meanResultChars": 3393.8333333333335,
+        "meanEstimatedTokensHeuristic": 848.8333333333334,
+        "retrievalMs": {
+          "p50": 0.49919999999997344,
+          "p95": 1.2852000000000317,
+          "samples": 18
+        }
+      },
+      "tasks": [
+        {
+          "id": "authentication",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/auth/login.ts",
+            "src/features/auth/index.ts",
+            "src/features/auth/__tests__/login.ts",
+            "src/shared/token.ts"
+          ],
+          "resultBytes": 2831,
+          "resultChars": 2831,
+          "estimatedTokensHeuristic": 708,
+          "reportedEstimatedTokens": 708,
+          "truncated": false,
+          "retrievalMs": {
+            "p50": 0.46109999999998763,
+            "p95": 0.4862000000000535
+          }
+        },
+        {
+          "id": "payment",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 3636,
+          "resultChars": 3636,
+          "estimatedTokensHeuristic": 909,
+          "reportedEstimatedTokens": 909,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.5434999999999945,
+            "p95": 0.6242999999999483
+          }
+        },
+        {
+          "id": "refund",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/features/payments/refund.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/index.ts",
+            "src/features/payments/__tests__/refund.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 3591,
+          "resultChars": 3591,
+          "estimatedTokensHeuristic": 898,
+          "reportedEstimatedTokens": 898,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.5043000000000575,
+            "p95": 0.5144999999999982
+          }
+        },
+        {
+          "id": "shared-utility",
+          "taskKind": "edit",
+          "hits": 2,
+          "precisionAtK": 0.4,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/money.ts",
+            "src/shared/notification-service.ts",
+            "src/shared/token.ts",
+            "src/shared/__tests__/money.ts",
+            "src/shared/__tests__/notification-service.ts"
+          ],
+          "resultBytes": 2470,
+          "resultChars": 2470,
+          "estimatedTokensHeuristic": 618,
+          "reportedEstimatedTokens": 618,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.45839999999998327,
+            "p95": 0.4732999999999947
+          }
+        },
+        {
+          "id": "service",
+          "taskKind": "edit",
+          "hits": 2,
+          "precisionAtK": 0.4,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 0,
+            "expected": 0,
+            "recall": null
+          },
+          "returnedFiles": [
+            "src/shared/notification-service.ts",
+            "src/shared/__tests__/notification-service.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/__tests__/payment-service.ts",
+            "src/shared/money.ts"
+          ],
+          "resultBytes": 3282,
+          "resultChars": 3282,
+          "estimatedTokensHeuristic": 821,
+          "reportedEstimatedTokens": 821,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.49919999999997344,
+            "p95": 1.2852000000000317
+          }
+        },
+        {
+          "id": "cross-feature-boundary",
+          "taskKind": "edit",
+          "hits": 4,
+          "precisionAtK": 0.8,
+          "recallAtK": 1,
+          "covered": true,
+          "constraintCoverage": {
+            "matched": 1,
+            "expected": 1,
+            "recall": 1
+          },
+          "returnedFiles": [
+            "src/features/checkout/checkout.ts",
+            "src/features/payments/payment-service.ts",
+            "src/features/payments/refund.ts",
+            "src/features/payments/index.ts",
+            "src/features/checkout/__tests__/checkout.ts"
+          ],
+          "resultBytes": 4553,
+          "resultChars": 4553,
+          "estimatedTokensHeuristic": 1139,
+          "reportedEstimatedTokens": 1139,
+          "truncated": true,
+          "retrievalMs": {
+            "p50": 0.6981000000000677,
+            "p95": 0.9440999999999349
+          }
+        }
+      ]
+    }
+  }
+}

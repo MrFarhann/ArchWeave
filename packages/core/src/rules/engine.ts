@@ -20,7 +20,9 @@ import {
   type ProjectConfig,
 } from '../config/index.js';
 import type { GraphSnapshot } from '../graph/index.js';
+import type { AnalysisProgressCallback } from '../contracts/index.js';
 import type { TimingCollector } from '../performance.js';
+import { emitProgress, progressStep } from '../progress.js';
 import type { Workspace } from '../workspace/index.js';
 import {
   computeViolationFingerprint,
@@ -206,6 +208,7 @@ export interface EvaluateArchitectureInput {
   config?: ProjectConfig;
   registry?: RuleRegistry;
   timings?: TimingCollector;
+  onProgress?: AnalysisProgressCallback;
 }
 
 export interface EffectivePolicy {
@@ -325,9 +328,14 @@ export function prepareEffectivePolicy(
 export function evaluateArchitecture(
   input: EvaluateArchitectureInput,
 ): ArchitectureCheckResult {
-  const { analysis, graph, workspace } = input;
+  const { analysis, graph, workspace, onProgress } = input;
   const config = input.config ?? { schemaVersion: 1 };
   const registry = input.registry ?? createDefaultRuleRegistry();
+  emitProgress(onProgress, {
+    type: 'stage-start',
+    stage: 'architecture-classification',
+    message: 'Classifying workspace architecture',
+  });
   const { workspaceModel, classification, effectiveByFile } =
     prepareEffectivePolicy({
       analysis,
@@ -336,6 +344,11 @@ export function evaluateArchitecture(
       registry,
       ...(input.timings ? { timings: input.timings } : {}),
     });
+  emitProgress(onProgress, {
+    type: 'stage-complete',
+    stage: 'architecture-classification',
+    message: `Classified ${analysis.files.length} source file(s)`,
+  });
   const allTargetFiles = new Set(effectiveByFile.keys());
 
   // Group active files by (ruleId, optionsKey) so rules evaluate cleanly with exact per-file overrides
@@ -373,6 +386,15 @@ export function evaluateArchitecture(
     draft: RuleDraftViolation;
   }> = [];
 
+  emitProgress(onProgress, {
+    type: 'stage-start',
+    stage: 'rule-evaluation',
+    message: 'Evaluating architecture rules',
+  });
+  const totalGroups = groups.size;
+  const step = progressStep(totalGroups);
+  let completedGroups = 0;
+
   for (const group of groups.values()) {
     const rule = registry.get(group.ruleId);
     if (!rule) continue;
@@ -389,6 +411,20 @@ export function evaluateArchitecture(
     const drafts = input.timings
       ? input.timings.measure('ruleEvaluation', evaluate)
       : evaluate();
+    completedGroups += 1;
+    if (
+      completedGroups === 1 ||
+      completedGroups === totalGroups ||
+      completedGroups % step === 0
+    ) {
+      emitProgress(onProgress, {
+        type: 'progress',
+        stage: 'rule-evaluation',
+        completed: completedGroups,
+        total: totalGroups,
+        message: `Evaluated ${completedGroups}/${totalGroups} rule group(s)`,
+      });
+    }
     for (const draft of drafts) {
       // A rule evaluated for one option group must not attribute a finding to a
       // source or manifest governed by another option group.
@@ -503,6 +539,11 @@ export function evaluateArchitecture(
   const activeRules = [
     ...new Set([...groups.values()].map((g) => g.ruleId)),
   ].sort((a, b) => a.localeCompare(b, 'en'));
+  emitProgress(onProgress, {
+    type: 'stage-complete',
+    stage: 'rule-evaluation',
+    message: `Evaluated ${activeRules.length} active rule(s)`,
+  });
 
   return {
     schemaVersion: 1,

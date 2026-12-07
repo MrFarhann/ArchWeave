@@ -1,26 +1,66 @@
 # MCP server
 
-`mcp serve` hosts a shared `AnalysisSession` with `.archweave/cache/` integration under the untrusted-cache trust model (`recompute-semantic-and-architecture`): across fresh MCP server starts, independently verified discovery, workspace layout, compiler-config mappings, and input fingerprints can be reused, while TypeScript semantic analysis, dependency graphs, and architecture rule evaluations always recompute from live files. Within a running MCP session, supported ordinary module edits reuse parsed compiler syntax trees (`oldProgram`); unsupported changes trigger full fallback. The server exposes 21 read-only inspection/analysis tools, including `get_index_status` and `get_cache_status`. Snapshot/drift MCP tools are not yet available. No cache-clearing or filesystem-deletion tools are exposed over MCP.
+`mcp serve` hosts a shared `AnalysisSession` with `.archweave/cache/` integration under the untrusted-cache trust model (`recompute-semantic-and-architecture`): across fresh MCP server starts, independently verified discovery, workspace layout, compiler-config mappings, and input fingerprints can be reused, while TypeScript semantic analysis, dependency graphs, and architecture rule evaluations always recompute from live files. Within a running MCP session, supported ordinary module edits reuse parsed compiler syntax trees (`oldProgram`); unsupported changes trigger full fallback.
 
-**Internal cache writes documented**: While all 21 MCP tools are marked `readOnlyHint: true` and do not mutate project source files, configuration, or baselines, running analysis-backed tools (`get_project_overview`, `refresh_project`, `get_violations`, etc.) through `AnalysisSession` may publish or update validated generation records under `.archweave/cache/` (`metadata.json` and `generations/<generationId>.json`) with atomic lock-coordinated writes. Calling `get_index_status` or `get_cache_status` inspects `.archweave/cache/` passively without creating or mutating cache files.
+The server exposes **21 read-only inspection/analysis tools** (`--tool-profile all`, default) or **11 essential daily tools** (`--tool-profile core`). Snapshot/drift MCP tools are not yet available. No cache-clearing or filesystem-deletion tools are exposed over MCP.
 
-The core session also exposes a partial, explicitly incomplete input manifest (`complete: false`) for verified generations. This does not establish incremental semantic-record safety across processes.
+> **SDK protocol note**: Verified against `@modelcontextprotocol/server@2.4.0` and `@modelcontextprotocol/client@2.4.0`, MCP exposes no protocol-level deferred tool-loading or server-side tool grouping mechanism in `tools/list` (all `enabled: true` tools are returned eagerly). Rather than adding a non-standard wrapper or dynamic meta-tool indirection, ArchWeave keeps the 21-tool surface intact by default and offers `--tool-profile core` (`createMcpServer(root, { toolProfile: 'core' })`) for token-constrained workflows.
 
-ArchWeave's preview stdio server uses stdout strictly for the MCP protocol; do not send other output there. Start it after `pnpm build` with `node packages/cli/dist/index.js mcp serve <workspace>`.
+**Internal cache writes documented**: While all 21 MCP tools carry `readOnlyHint: true` and do not mutate project source files, configuration, or baselines, running analysis-backed tools (`get_project_overview`, `refresh_project`, `get_violations`, etc.) through `AnalysisSession` may publish or update validated generation records under `.archweave/cache/` (`metadata.json` and `generations/<generationId>.json`) with atomic lock-coordinated writes. Calling `get_index_status` or `get_cache_status` inspects `.archweave/cache/` passively without creating or mutating cache files.
 
-For Codex, build ArchWeave and register the local server using absolute paths (replace the placeholders for your installation and target workspace):
+Start the stdio server after `pnpm build`:
+
+```bash
+node packages/cli/dist/index.js mcp serve <workspace> [--tool-profile all|core]
+```
+
+Protocol messages own `stdout`; errors use `stderr`. For Codex CLI registration:
 
 ```bash
 codex mcp add archweave -- node "/absolute/path/to/ArchWeave/packages/cli/dist/index.js" mcp serve "/absolute/path/to/workspace"
 codex mcp list
 ```
 
-Codex's [official MCP configuration guide](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) documents the `codex mcp add <name> -- <stdio command>` form and `config.toml` alternatives. Adapt path syntax for your operating system. This command configures a client; it does not publish or install an npm package.
+## Tool Catalog and Audit (`MCP_TOOL_CATALOG`)
 
-The 21 tools are `refresh_project`, `get_project_overview`, `get_workspace_packages`, `get_frameworks`, `get_architecture`, `get_rules`, `get_violations`, `search_symbols`, `get_symbol`, `get_context_pack`, `get_module_context`, `get_dependencies`, `get_dependents`, `analyze_impact`, `get_dependency_path`, `get_baseline_status`, `suggest_file_location`, `get_similar_modules`, `validate_changes`, `get_index_status`, and `get_cache_status`. Every tool response includes compact `analysis.cache` metadata (`hit`, `status`, `compatible`, `analysisMode`, `trustModel`, `reusedInputCount`, `invalidatedInputCount`, `recomputedInputCount`). Consult tool schemas for arguments and limits.
+| Tool | Tier | Input Defaults & Profile Support | Purpose & Overlap Notes |
+| --- | --- | --- | --- |
+| `get_project_overview` | `core` | `{}` | Entry-point workspace file, symbol, dependency, package, violation, and diagnostic counts. |
+| `refresh_project` | `core` | `{}` | Force fresh workspace rescan and publish updated snapshot. |
+| `get_architecture` | `core` | `limit=20`, `file?`, `detail=standard` | Workspace architecture summary or single-file classification/constraints (`profile` forwarded for file scope). |
+| `get_violations` | `core` | `limit=20`, `detail=standard` | Active rule violations ignoring baseline suppression (`compact` omits `column` and `fingerprint`). |
+| `search_symbols` | `core` | `query`, `limit=20`, `detail=standard` | Case-insensitive symbol substring search (`compact` returns `{name, kind, file, line}`). |
+| `get_context_pack` | `core` | `profile=standard`, `taskKind?` | Task-ranked architectural context without source text; honors `compact`/`standard`/`detailed` budgets without schema-default overrides. |
+| `get_dependencies` | `core` | `file`, `depth=1`, `limit=20`, `detail=standard` | Outgoing static dependencies (`compact` file names only; `standard` hop edges; `detailed` full `GraphPath` + limit). |
+| `get_dependents` | `core` | `file`, `depth=1`, `limit=20`, `detail=standard` | Incoming static dependents (`compact`/`standard`/`detailed`). |
+| `suggest_file_location` | `core` | `maxResults=5` | Candidate destination paths from architecture policy and existing files (non-mutating). |
+| `validate_changes` | `core` | `mode=changed`, `depth=3`, `limit=20`, `useBaseline=false`, `detail=standard` | Git path selection vs current working-tree analysis (`accepted: null`, baseline counts always included; full baseline lists only in `detailed`). |
+| `get_index_status` | `core` | `detail=standard` | Read-only persistent index freshness, compatibility, and metrics without duplicating `reusedRecords` in `standard`/`compact`. |
+| `get_workspace_packages` | `specialized` | `limit=20` | Monorepo package list and dependency counts. |
+| `get_frameworks` | `specialized` | `limit=20`, `detail=standard` | Detection-only framework adapters (`compact` omits evidence arrays; `standard` caps 5; `detailed` caps 20). |
+| `get_rules` | `specialized` | `limit=20`, `detail=standard` | Rule IDs and activity (`compact` omits descriptions; `detailed` adds full docs and schema). |
+| `get_symbol` | `specialized` | `id` | Lookup single symbol by ephemeral snapshot ID. |
+| `get_module_context` | `specialized` | `profile=standard`, `file \| module \| query` | Convenience wrapper over `get_context_pack` retained for backward compatibility. |
+| `analyze_impact` | `specialized` | `file`, `depth=1`, `limit=20`, `detail=standard` | Explicit compatibility alias of `get_dependents` (non-exhaustive static analysis). |
+| `get_dependency_path` | `specialized` | `from`, `to`, `depth=5`, `detail=standard` | Static path between two files (`compact` hops + file list; `standard` compact edges; `detailed` full graph objects). |
+| `get_baseline_status` | `specialized` | `{}` | Read `.archweave/baseline.json` and compare counts against snapshot. |
+| `get_similar_modules` | `specialized` | `maxResults=5`, one input selector | Heuristic structural similarity across workspace slices. |
+| `get_cache_status` | `specialized` | `detail=standard` | Read-only cache directory metadata and trust model; `detailed` adds full version header, record breakdown, and generation history. |
 
-The first call creates a workspace snapshot. Later analysis requests verify a bounded content fingerprint and reanalyze when it changes; supported ordinary module modifications may reuse compiler inputs, with full fallback otherwise. `refresh_project` on unchanged inputs forces full parsing; it refreshes changed inputs using the same conservative selection. `freshly-analyzed` denotes matching fingerprints around the scan and `fresh` denotes a matching fingerprint before cached reuse. Completeness is reported separately. If verification cannot be established, analysis-dependent MCP calls fail rather than present a stale result as current. This is a point-in-time check: changes after verification, filesystem races, and changes that revert between observations cannot be ruled out. There is no file watching or semantic-record incremental index. Responses are bounded, and may be truncated or rejected if too large. Repository text is untrusted data.
+## Response Detail Levels and Envelope Efficiency
 
-Verification traverses discovery directories and tracks the compiler's actual file and directory probes, including missing candidates. It does not recursively fingerprint dependency or generated trees; files read there are individually tracked. The discovery walk and tracked probes each have bounds, including 100,000 entries and a 256 MiB content-hashing budget; discovery depth is limited to 64. Files over 4 MiB are tracked by metadata because built-in analysis readers reject them. Large or unreadable inputs can still prevent verification. Known sensitive names and version-control internals are excluded; unknown secret filenames cannot be recognized reliably. The input tracker retains digests and paths rather than source contents; the session compiler cache separately retains source text, syntax trees and the current compiler programs in memory. Its direct references to the preceding cache generation are dropped after construction. Custom core session registries are unverified unless the caller explicitly attests that their callbacks and inputs are stable for the session; MCP uses its own built-in registries.
+- **`detail` / `profile` (`compact` | `standard` | `detailed`, default `standard`)**:
+  - `compact` and `standard` use a compact `analysis` envelope (`freshness`, `complete`, `execution.analysisMode`, `cache.{status,hit,compatible}`, `sensitivePathsRedacted`, plus `incompleteWarning` whenever `complete === false`) and omit static boilerplate `limitations` lists when no incomplete/truncation/staged caveats apply.
+  - `detailed` preserves the full pre-Phase-5 `analysis` envelope (`analyzedAt`, all `execution` counters, full `cache` record breakdown, and static `limitations`) alongside expanded tool payloads.
+  - Safety guarantees are never relaxed in `compact` or `standard`: `complete: false`, `incompleteWarning`, `sensitivePathsRedacted`, `validate_changes` staged-analysis caveats, `accepted: null`, and the `256 KiB` maximum serialized response limit remain strictly enforced.
+  - Both `structuredContent` and JSON-serialized `content[0].text` remain emitted for SDK/client compatibility across protocol eras; benchmarks measure both single-representation context size and wire totals explicitly.
 
-`validate_changes` selects Git paths at call time and uses verified working-tree analysis. It does not analyze the index or historical commit and conservatively returns no acceptance decision. Baseline results refer to the architecture baseline, not the chosen Git commit. Unavailable introduced violations are `null`. See [agent workflows](AGENTS.md) and [context](CONTEXT.md).
+## Progress Reporting (`notifications/progress`)
+
+When an MCP client supplies `_meta.progressToken` on tool calls (supported in both `legacy` 2025 and `modern` 2026-07-28 protocol eras via `@modelcontextprotocol/client` `callTool(..., { onprogress })`), session-backed tools and `validate_changes` forward Core `AnalysisSession` lifecycle events as monotonic `notifications/progress` messages without exposing sensitive paths or fabricated percentages. When no `progressToken` is sent, zero progress notifications are emitted.
+
+## Verification & Freshness Guarantees
+
+The first call creates a workspace snapshot. Later analysis requests verify a bounded content fingerprint and reanalyze when it changes; supported ordinary module modifications may reuse compiler inputs, with full fallback otherwise. `refresh_project` on unchanged inputs forces full parsing. `freshly-analyzed` denotes matching fingerprints around the scan and `fresh` denotes a matching fingerprint before cached reuse. If verification cannot be established, analysis-dependent MCP calls fail rather than present a stale result as current.
+
+Verification enforces a 100,000-entry walk limit, depth 64, 2 MiB max single-file read size (4 MiB tracking cutoff), and 256 MiB content-hashing budget. `validate_changes` selects Git paths at call time and evaluates the current working tree only. See [agent workflows](AGENTS.md) and [context](CONTEXT.md).

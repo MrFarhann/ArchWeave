@@ -1,0 +1,476 @@
+{
+  "methodology": {
+    "description": "Synthetic 15-file TypeScript fixture with git history, baseline, violation, and working-tree diff. Distinguishes wire bytes (structuredContent + text content) from single-representation estimated context tokens (chars/4 heuristic).",
+    "detail": "default",
+    "toolProfile": "all",
+    "node": "v22.18.0",
+    "platform": "win32"
+  },
+  "toolDefinitions": {
+    "toolCount": 21,
+    "totalDefinitionBytes": 11293,
+    "estimatedTokensHeuristic": 2824,
+    "largestSchemas": [
+      {
+        "name": "get_context_pack",
+        "definitionBytes": 1527,
+        "descriptionBytes": 96,
+        "inputSchemaBytes": 1290,
+        "estimatedTokensHeuristic": 382
+      },
+      {
+        "name": "suggest_file_location",
+        "definitionBytes": 742,
+        "descriptionBytes": 102,
+        "inputSchemaBytes": 494,
+        "estimatedTokensHeuristic": 186
+      },
+      {
+        "name": "get_similar_modules",
+        "definitionBytes": 722,
+        "descriptionBytes": 99,
+        "inputSchemaBytes": 479,
+        "estimatedTokensHeuristic": 181
+      },
+      {
+        "name": "validate_changes",
+        "definitionBytes": 718,
+        "descriptionBytes": 139,
+        "inputSchemaBytes": 438,
+        "estimatedTokensHeuristic": 180
+      },
+      {
+        "name": "get_module_context",
+        "definitionBytes": 648,
+        "descriptionBytes": 74,
+        "inputSchemaBytes": 431,
+        "estimatedTokensHeuristic": 162
+      }
+    ],
+    "tools": [
+      {
+        "name": "get_context_pack",
+        "definitionBytes": 1527,
+        "descriptionBytes": 96,
+        "inputSchemaBytes": 1290,
+        "estimatedTokensHeuristic": 382
+      },
+      {
+        "name": "suggest_file_location",
+        "definitionBytes": 742,
+        "descriptionBytes": 102,
+        "inputSchemaBytes": 494,
+        "estimatedTokensHeuristic": 186
+      },
+      {
+        "name": "get_similar_modules",
+        "definitionBytes": 722,
+        "descriptionBytes": 99,
+        "inputSchemaBytes": 479,
+        "estimatedTokensHeuristic": 181
+      },
+      {
+        "name": "validate_changes",
+        "definitionBytes": 718,
+        "descriptionBytes": 139,
+        "inputSchemaBytes": 438,
+        "estimatedTokensHeuristic": 180
+      },
+      {
+        "name": "get_module_context",
+        "definitionBytes": 648,
+        "descriptionBytes": 74,
+        "inputSchemaBytes": 431,
+        "estimatedTokensHeuristic": 162
+      },
+      {
+        "name": "get_dependents",
+        "definitionBytes": 545,
+        "descriptionBytes": 82,
+        "inputSchemaBytes": 324,
+        "estimatedTokensHeuristic": 137
+      },
+      {
+        "name": "analyze_impact",
+        "definitionBytes": 545,
+        "descriptionBytes": 82,
+        "inputSchemaBytes": 324,
+        "estimatedTokensHeuristic": 137
+      },
+      {
+        "name": "get_dependency_path",
+        "definitionBytes": 530,
+        "descriptionBytes": 69,
+        "inputSchemaBytes": 317,
+        "estimatedTokensHeuristic": 133
+      },
+      {
+        "name": "get_dependencies",
+        "definitionBytes": 513,
+        "descriptionBytes": 48,
+        "inputSchemaBytes": 324,
+        "estimatedTokensHeuristic": 129
+      },
+      {
+        "name": "get_architecture",
+        "definitionBytes": 489,
+        "descriptionBytes": 108,
+        "inputSchemaBytes": 240,
+        "estimatedTokensHeuristic": 123
+      },
+      {
+        "name": "search_symbols",
+        "definitionBytes": 461,
+        "descriptionBytes": 61,
+        "inputSchemaBytes": 261,
+        "estimatedTokensHeuristic": 116
+      },
+      {
+        "name": "get_frameworks",
+        "definitionBytes": 423,
+        "descriptionBytes": 100,
+        "inputSchemaBytes": 184,
+        "estimatedTokensHeuristic": 106
+      },
+      {
+        "name": "get_rules",
+        "definitionBytes": 410,
+        "descriptionBytes": 92,
+        "inputSchemaBytes": 184,
+        "estimatedTokensHeuristic": 103
+      },
+      {
+        "name": "get_violations",
+        "definitionBytes": 409,
+        "descriptionBytes": 86,
+        "inputSchemaBytes": 184,
+        "estimatedTokensHeuristic": 103
+      },
+      {
+        "name": "get_symbol",
+        "definitionBytes": 409,
+        "descriptionBytes": 84,
+        "inputSchemaBytes": 190,
+        "estimatedTokensHeuristic": 103
+      },
+      {
+        "name": "get_cache_status",
+        "definitionBytes": 407,
+        "descriptionBytes": 147,
+        "inputSchemaBytes": 119,
+        "estimatedTokensHeuristic": 102
+      },
+      {
+        "name": "get_index_status",
+        "definitionBytes": 398,
+        "descriptionBytes": 138,
+        "inputSchemaBytes": 119,
+        "estimatedTokensHeuristic": 100
+      },
+      {
+        "name": "get_workspace_packages",
+        "definitionBytes": 397,
+        "descriptionBytes": 66,
+        "inputSchemaBytes": 184,
+        "estimatedTokensHeuristic": 100
+      },
+      {
+        "name": "get_baseline_status",
+        "definitionBytes": 334,
+        "descriptionBytes": 71,
+        "inputSchemaBytes": 119,
+        "estimatedTokensHeuristic": 84
+      },
+      {
+        "name": "refresh_project",
+        "definitionBytes": 326,
+        "descriptionBytes": 67,
+        "inputSchemaBytes": 119,
+        "estimatedTokensHeuristic": 82
+      },
+      {
+        "name": "get_project_overview",
+        "definitionBytes": 318,
+        "descriptionBytes": 54,
+        "inputSchemaBytes": 119,
+        "estimatedTokensHeuristic": 80
+      }
+    ]
+  },
+  "toolResponses": {
+    "callCount": 22,
+    "totalStructuredBytes": 75957,
+    "totalTextBytes": 75957,
+    "totalWireBytes": 160110,
+    "meanStructuredBytes": 3453,
+    "maxStructuredBytes": 11389,
+    "totalEstimatedContextTokensHeuristic": 18999,
+    "meanEstimatedContextTokensHeuristic": 864,
+    "responses": [
+      {
+        "tool": "get_project_overview",
+        "detail": "default",
+        "inputBytes": 2,
+        "structuredBytes": 1319,
+        "textContentBytes": 1319,
+        "wireResultBytes": 2826,
+        "singleRepresentationChars": 1319,
+        "estimatedContextTokensHeuristic": 330,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_workspace_packages",
+        "detail": "default",
+        "inputBytes": 2,
+        "structuredBytes": 1217,
+        "textContentBytes": 1217,
+        "wireResultBytes": 2602,
+        "singleRepresentationChars": 1217,
+        "estimatedContextTokensHeuristic": 305,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_frameworks",
+        "detail": "default",
+        "inputBytes": 2,
+        "structuredBytes": 1383,
+        "textContentBytes": 1383,
+        "wireResultBytes": 2950,
+        "singleRepresentationChars": 1383,
+        "estimatedContextTokensHeuristic": 346,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_architecture",
+        "detail": "default",
+        "inputBytes": 2,
+        "structuredBytes": 1620,
+        "textContentBytes": 1620,
+        "wireResultBytes": 3442,
+        "singleRepresentationChars": 1620,
+        "estimatedContextTokensHeuristic": 405,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_architecture",
+        "detail": "default",
+        "inputBytes": 44,
+        "structuredBytes": 2489,
+        "textContentBytes": 2489,
+        "wireResultBytes": 5232,
+        "singleRepresentationChars": 2489,
+        "estimatedContextTokensHeuristic": 623,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_rules",
+        "detail": "default",
+        "inputBytes": 2,
+        "structuredBytes": 3781,
+        "textContentBytes": 3781,
+        "wireResultBytes": 7958,
+        "singleRepresentationChars": 3781,
+        "estimatedContextTokensHeuristic": 946,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_violations",
+        "detail": "default",
+        "inputBytes": 2,
+        "structuredBytes": 1651,
+        "textContentBytes": 1651,
+        "wireResultBytes": 3520,
+        "singleRepresentationChars": 1651,
+        "estimatedContextTokensHeuristic": 413,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "search_symbols",
+        "detail": "default",
+        "inputBytes": 19,
+        "structuredBytes": 1556,
+        "textContentBytes": 1556,
+        "wireResultBytes": 3338,
+        "singleRepresentationChars": 1556,
+        "estimatedContextTokensHeuristic": 389,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_symbol",
+        "detail": "default",
+        "inputBytes": 91,
+        "structuredBytes": 1311,
+        "textContentBytes": 1311,
+        "wireResultBytes": 2806,
+        "singleRepresentationChars": 1311,
+        "estimatedContextTokensHeuristic": 328,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_context_pack",
+        "detail": "default",
+        "inputBytes": 80,
+        "structuredBytes": 11389,
+        "textContentBytes": 11389,
+        "wireResultBytes": 23798,
+        "singleRepresentationChars": 11389,
+        "estimatedContextTokensHeuristic": 2848,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_module_context",
+        "detail": "default",
+        "inputBytes": 44,
+        "structuredBytes": 5374,
+        "textContentBytes": 5374,
+        "wireResultBytes": 11298,
+        "singleRepresentationChars": 5374,
+        "estimatedContextTokensHeuristic": 1344,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_dependencies",
+        "detail": "default",
+        "inputBytes": 54,
+        "structuredBytes": 4583,
+        "textContentBytes": 4583,
+        "wireResultBytes": 9662,
+        "singleRepresentationChars": 4583,
+        "estimatedContextTokensHeuristic": 1146,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_dependents",
+        "detail": "default",
+        "inputBytes": 40,
+        "structuredBytes": 7371,
+        "textContentBytes": 7371,
+        "wireResultBytes": 15512,
+        "singleRepresentationChars": 7371,
+        "estimatedContextTokensHeuristic": 1843,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "analyze_impact",
+        "detail": "default",
+        "inputBytes": 40,
+        "structuredBytes": 7371,
+        "textContentBytes": 7371,
+        "wireResultBytes": 15512,
+        "singleRepresentationChars": 7371,
+        "estimatedContextTokensHeuristic": 1843,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_dependency_path",
+        "detail": "default",
+        "inputBytes": 81,
+        "structuredBytes": 3038,
+        "textContentBytes": 3038,
+        "wireResultBytes": 6414,
+        "singleRepresentationChars": 3038,
+        "estimatedContextTokensHeuristic": 760,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_baseline_status",
+        "detail": "default",
+        "inputBytes": 2,
+        "structuredBytes": 1559,
+        "textContentBytes": 1559,
+        "wireResultBytes": 3316,
+        "singleRepresentationChars": 1559,
+        "estimatedContextTokensHeuristic": 390,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "suggest_file_location",
+        "detail": "default",
+        "inputBytes": 95,
+        "structuredBytes": 2720,
+        "textContentBytes": 2720,
+        "wireResultBytes": 5726,
+        "singleRepresentationChars": 2720,
+        "estimatedContextTokensHeuristic": 680,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_similar_modules",
+        "detail": "default",
+        "inputBytes": 50,
+        "structuredBytes": 3373,
+        "textContentBytes": 3373,
+        "wireResultBytes": 7140,
+        "singleRepresentationChars": 3373,
+        "estimatedContextTokensHeuristic": 844,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "validate_changes",
+        "detail": "default",
+        "inputBytes": 37,
+        "structuredBytes": 5573,
+        "textContentBytes": 5573,
+        "wireResultBytes": 11728,
+        "singleRepresentationChars": 5573,
+        "estimatedContextTokensHeuristic": 1394,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_index_status",
+        "detail": "default",
+        "inputBytes": 2,
+        "structuredBytes": 2585,
+        "textContentBytes": 2585,
+        "wireResultBytes": 5446,
+        "singleRepresentationChars": 2585,
+        "estimatedContextTokensHeuristic": 647,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "get_cache_status",
+        "detail": "default",
+        "inputBytes": 2,
+        "structuredBytes": 3253,
+        "textContentBytes": 3253,
+        "wireResultBytes": 6824,
+        "singleRepresentationChars": 3253,
+        "estimatedContextTokensHeuristic": 814,
+        "truncated": false,
+        "isError": false
+      },
+      {
+        "tool": "refresh_project",
+        "detail": "default",
+        "inputBytes": 2,
+        "structuredBytes": 1441,
+        "textContentBytes": 1441,
+        "wireResultBytes": 3060,
+        "singleRepresentationChars": 1441,
+        "estimatedContextTokensHeuristic": 361,
+        "truncated": false,
+        "isError": false
+      }
+    ]
+  }
+}

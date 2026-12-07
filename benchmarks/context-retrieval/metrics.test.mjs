@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { percentile, scoreConstraints, scoreRetrieval } from './metrics.mjs';
+import {
+  estimateTokensHeuristic,
+  measureContextPayload,
+  percentile,
+  scoreConstraints,
+  scoreRetrieval,
+} from './metrics.mjs';
 
 describe('context benchmark metrics', () => {
   it('counts unique matches and uses requested K as the precision denominator', () => {
@@ -30,5 +36,12 @@ describe('context benchmark metrics', () => {
     });
     expect(percentile([9, 2, 3, 1], 0.5)).toBe(2);
     expect(percentile([9, 2, 3, 1], 0.95)).toBe(9);
+    expect(estimateTokensHeuristic(0)).toBe(0);
+    expect(estimateTokensHeuristic(5)).toBe(2);
+    expect(measureContextPayload({ a: 'x' })).toEqual({
+      chars: 9,
+      bytes: 9,
+      estimatedTokensHeuristic: 3,
+    });
   });
 });
