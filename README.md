@@ -57,7 +57,7 @@ Every capability below explicitly distinguishes what is usable today from what r
 | --- | --- | --- | --- |
 | **Phase 1 — Core Engine** | JS/TS file discovery, nested `.gitignore`, `.env*` & symlink containment, ESM/CJS/type-only edge extraction, partial TypeScript checker references, workspace & `exports`/`outDir` resolution, SHA-256 `GraphSnapshot` & cycle detection | **Preview Implemented** | Complex dynamic imports, unusual `exports` maps, and workspace aliases without matching names remain partial. |
 | **Phase 2 — Governance** | 9 architecture presets, 13 built-in rules (with RE2JS safe naming checks), workspace/package/path overrides, `.archweave/baseline.json` create/compare, CI exit codes (`0`, `1`, `2`) | **Preview Implemented** | Duplicate indistinguishable violation occurrences cannot always be disambiguated after line insertions. |
-| **CLI & Enforcement (Phase 2 & 5)** | 9 presets, 13 rules, baseline create/compare, core-driven `stderr` progress spinner (`--no-progress`, strict `--json` stdout), structured human summaries | **Implemented (Preview)** | Progress suppression under CI/non-TTY/`NO_COLOR`/`--json`; duplicate indistinguishable findings remain approximate. |
+| **CLI & Enforcement (Phase 2 & 5)** | 9 presets, 13 rules, baseline create/compare, core-driven `stderr` progress spinner (`--no-progress`, strict `--json` stdout), structured human summaries, `graph` JSON/offline HTML export (`--output`, `--html`) | **Implemented (Preview)** | Progress suppression under CI/non-TTY/`NO_COLOR`/`--json`; HTML viewer is a single-file graph export (full Studio UI remains planned). |
 | **Phase 3 & 5 — Agent & MCP Intelligence** | `context` (`--profile compact\|standard\|detailed`, `--task`, `--no-tests`), `suggest-location`, `agents init`/`sync` (`--dry-run`), Git working-tree validation, 21 read-only MCP tools (`--tool-profile all\|core`, `detail` levels, `notifications/progress`) | **In Progress (Preview)** | Git modes select changed paths only and evaluate the **current working tree** (`accepted: null` without a compatible complete baseline). |
 | **Phase 4.1–4.3 — Session & Incremental Compiler** | Point-in-time `DiscoveryFingerprint`, explicit incomplete `AnalysisInputManifest` (`complete: false`), reverse-dependency invalidation planner, in-memory `oldProgram` syntax reuse for narrow ordinary module edits | **In Progress (Partial)** | Semantic reference extraction, graph building, rules, and baselines always recompute in full; unsupported edits trigger full parse fallback. |
 | **Phase 4.4 — Persistent Cache & Indexing** | `.archweave/cache/` (`metadata.json` + up to 5 retained `generations/*.json`), symlink containment, atomic lock-coordinated writes, `index` / `cache` CLI commands, MCP `get_index_status` & `get_cache_status` | **Implemented (Preview)** | Uses the `recompute-semantic-and-architecture` trust model: verified pre-semantic discovery/workspace/compiler-config/input records reuse across processes; semantic & rule checks recompute from live disk. **Phase 4 is NOT complete.** |
@@ -106,6 +106,10 @@ node packages/cli/dist/index.js check /path/to/your-project --baseline
 # 5. Build persistent index & verify cross-process cache reuse
 node packages/cli/dist/index.js index /path/to/your-project
 node packages/cli/dist/index.js cache status /path/to/your-project
+
+# 6. Export dependency graph JSON or open an offline interactive HTML viewer
+node packages/cli/dist/index.js graph /path/to/your-project --html
+node packages/cli/dist/index.js graph /path/to/your-project --output reports/graph.json --html reports/graph.html
 ```
 
 > **Note for Vite / React apps**: Non-code asset imports such as `.css`, `.svg`, `.png`, or `.json` without bundler/ambient TypeScript resolution currently appear as `Unresolved module` diagnostics in `doctor` (or errors if `no-unresolved-imports` is explicitly enabled) because dedicated bundler/React asset analysis is not implemented yet.
@@ -173,7 +177,7 @@ All analysis commands share `@archweave/core` services, emit pure machine-readab
 | | `doctor [directory]` | Validate config (`--config`), inspect baseline compatibility, discovery, and non-enforced candidate observations |
 | | `rules list` / `rules explain <ruleId>` | List rules (`--category`, `--json`) or inspect rule docs, JSON option schema, and examples |
 | **Graph & Impact** | `scan [directory]` | Full source inventory, symbols, exports, cycles, diagnostics, and persistent cache status (`--json`) |
-| | `graph [directory]` | Emit directed `GraphSnapshot` edges and cycles (`--json`) |
+| | `graph [directory]` | Emit directed `GraphSnapshot` edges and cycles (`--json`, `--output <path>`, `--html [path]` offline viewer) |
 | | `search <query> [directory]` | Case-insensitive symbol search across discovered sources |
 | | `dependencies <file>` / `dependents <file>` / `impact <file>` | Reachable static dependencies/dependents (`--depth`, `--runtime-only`, `--json`) |
 | **Enforcement** | `check [directory]` | Run rules (`--preset`, `--config`, `--baseline [path]`, `--changed`, `--staged`, `--base <ref>`, `--no-progress`, `--json`) |
@@ -273,8 +277,8 @@ Full local verification (Windows x64, Node `v22.18.0`, pnpm `10.15.1`):
 pnpm install --frozen-lockfile
 pnpm build
 pnpm typecheck
-pnpm lint        # Biome check across 197 files: 0 errors, 0 warnings
-pnpm test        # 41 test files passed (215 tests passed)
+pnpm lint        # Biome check across 200 files: 0 errors, 0 warnings
+pnpm test        # 42 test files passed (221 tests passed)
 node packages/cli/dist/index.js check
 ```
 
@@ -282,7 +286,7 @@ node packages/cli/dist/index.js check
 
 Measured locally (Windows x64, Node `v22.18.0`) on the 15-file TypeScript fixture ([docs/BENCHMARKS.md](docs/BENCHMARKS.md); token figures use `Math.ceil(chars / 4)`, not a model BPE tokenizer):
 
-- **MCP responses (22-call suite)**: `75,957 B` (`~18,999` heuristic tokens, `160,110 B` wire) in pre-Phase-5 baseline dropped to **`38,306 B`** (`~9,584`, **`-49.6%`**) under default `standard-all` and **`23,829 B`** (`~5,965`, **`-68.6%`**) under `compact-all`. `--tool-profile core` reduces exposed definitions from `21` (`11,031 B`) to `11` (`6,235 B`, **`-44.8%`** vs baseline `11,293 B`).
+- **MCP responses (22-call suite)**: `75,957 B` (`~18,999` heuristic tokens, `160,110 B` wire) in pre-Phase-5 baseline dropped to **`38,306 B`** (`~9,584`, **`-49.6%`**) under default `standard-all` and **`23,829 B`** (`~5,965`, **`-68.6%`**) under `compact-all`. `--tool-profile core` reduces exposed definitions from `21` (`11,167 B`) to `11` (`6,303 B`, **`-44.2%`** vs baseline `11,293 B`).
 - **Context retrieval (`tasks.json`, `k=5`)**: curated recall@5 improved from `0.917` to **`1.000`** (`precision@5`: `0.600` -> **`0.667`**), and `profile-compact` averages **`2,448 B`** (`~612` heuristic tokens, `-58.3%`); across 7 realistic coding-agent tasks (`realistic-tasks.json`), `profile-standard` achieves **`recall@5 = 1.000`** and `profile-compact` averages **`2,979.57 B`** (`~745` heuristic tokens).
 
 ### Phase 4.4 Persistent Cache Cross-Process Benchmark Summary

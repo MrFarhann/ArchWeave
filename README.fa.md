@@ -58,7 +58,7 @@
 | فاز / بخش | قابلیت‌ها | وضعیت فعلی | توضیحات و محدودیت‌ها |
 | --- | --- | --- | --- |
 | **فاز ۱ — هسته تحلیلگر** | کشف فایل‌های JS/TS، اعمال `.gitignore` تودرتو، محدودسازی `.env*` و Symlink، استخراج `import`/`export`/`require`/type-only، ارجاع‌های نیمه‌معنایی TypeScript، رزولوشن ورک‌اسپیس و `exports` / `outDir`، گراف جهت‌دار `GraphSnapshot` و تشخیص چرخه‌ها | **پیاده‌سازی‌شده (پیش‌نمایش)** | ایمپورت‌های داینامیک پیچیده، برخی حالت‌های خاص `exports`، و assetهای غیرکدی (`.css`/`.svg` در Vite/React) هنوز پوشش کامل ندارند. |
-| **فاز ۲ و ۵ — CLI، پیشرفت اجرا و حاکمیت معماری** | ۹ پریست معماری، ۱۳ قانون داخلی، Baseline در `.archweave/baseline.json`، گزارش لحظه‌ای مراحل تحلیل روی `stderr` (`--no-progress`، ایزوله‌سازی خروجی JSON روی `stdout`) و خلاصه‌های متنی ساختاریافته | **پیاده‌سازی‌شده (پیش‌نمایش)** | غیرفعال‌سازی خودکار پیشرفت در محیط‌های CI/غیر-TTY/`NO_COLOR`/`--json`؛ تفکیک خطاهای هم‌نام تکراری پس از جابه‌جایی خطوط تقریبی است. |
+| **فاز ۲ و ۵ — CLI، پیشرفت اجرا و حاکمیت معماری** | ۹ پریست معماری، ۱۳ قانون داخلی، Baseline در `.archweave/baseline.json`، گزارش لحظه‌ای مراحل تحلیل روی `stderr` (`--no-progress`، ایزوله‌سازی خروجی JSON روی `stdout`)، خلاصه‌های متنی ساختاریافته و خروجی گراف JSON/HTML آفلاین (`graph --output`، `graph --html`) | **پیاده‌سازی‌شده (پیش‌نمایش)** | غیرفعال‌سازی خودکار پیشرفت در محیط‌های CI/غیر-TTY/`NO_COLOR`/`--json`؛ خروجی HTML یک نمایشگر تک‌فایلی آفلاین است (رابط کامل Studio هنوز پیاده‌سازی نشده). |
 | **فاز ۳ و ۵ — هوش ایجنت، کانتکست و MCP** | دستور `context` با پروفایل‌های `compact`/`standard`/`detailed` و `--task`/`--no-tests`، `suggest-location`، `agents init`/`sync`، گزارش گیت، و سرور MCP با ۲۱ ابزار (`--tool-profile all\|core`، سطوح `detail`، و اعلان‌های `notifications/progress`) | **در حال انجام (پیش‌نمایش)** | گیت فقط لیست مسیرها را انتخاب می‌کند و تحلیل روی **فایل‌های فعلی دیسک** انجام می‌شود (`accepted: null` بدون Baseline سازگار و کامل). |
 | **فاز ۴.۱ تا ۴.۳ — نشست و بازتحلیل درون‌حافظه‌ای** | اثرانگشت لحظه‌ای دیسک، `AnalysisInputManifest` صراحتاً ناقص (`complete: false`)، برنامه‌ریز ابطال وابستگی معکوس و استفاده مجدد از درخت نحوی (`oldProgram`) درون یک نشست برای ویرایش‌های ساده | **در حال انجام (ناقص)** | استخراج ارجاع‌های معنایی، گراف و قوانین همچنان کامل دوباره اجرا می‌شوند؛ تغییرات پشتیبانی‌نشده به تحلیل کامل برمی‌گردند. |
 | **فاز ۴.۴ — کش پایدار بین‌پردازشی و ایندکس** | ذخیره‌سازی نسخه‌دار `.archweave/cache/` (`metadata.json` و حداکثر ۵ نسل در `generations/`)، قفل هماهنگ همزمان، دستورات CLI (`index`, `index rebuild`, `index status`, `cache status`, `cache clear`) و ابزارهای MCP (`get_index_status`, `get_cache_status`) | **پیاده‌سازی‌شده در پیش‌نمایش ۴.۴** | با مدل امنیتی `recompute-semantic-and-architecture`: کشف فایل، ساختار ورک‌اسپیس، نگاشت `tsconfig` و هش ورودی‌ها پس از راستی‌آزمایی بین پردازش‌ها دوباره استفاده می‌شوند، اما تحلیل معنایی و قوانین دوباره اجرا می‌گردند. **فاز ۴ هنوز تمام نشده است.** |
@@ -120,6 +120,10 @@ node $ARCHWEAVE check $TARGET --baseline
 node $ARCHWEAVE index $TARGET
 node $ARCHWEAVE cache status $TARGET
 node $ARCHWEAVE index status $TARGET
+
+# ۶. خروجی گرفتن فایل JSON گراف و ساخت نمایشگر آفلاین HTML برای مرورگر
+node $ARCHWEAVE graph $TARGET --html
+node $ARCHWEAVE graph $TARGET --output reports/graph.json --html reports/graph.html
 ```
 
 <div dir="rtl">
@@ -193,7 +197,7 @@ node $ARCHWEAVE index status $TARGET
 | | `doctor [directory]` | بررسی سلامت کانفیگ (`--config`)، Baseline، فایل‌های کشف‌شده و الگوهای مشاهده‌شده |
 | | `rules list` / `rules explain <ruleId>` | نمایش لیست قوانین (`--category`, `--json`) و مستندات/اسکیمای هر قانون |
 | **گراف و تحلیل اثر** | `scan [directory]` | خروجی کامل فایل‌ها، نمادها، چرخه‌ها، تشخیص‌ها و وضعیت کش (`--json`) |
-| | `graph [directory]` | خروجی گراف وابستگی `GraphSnapshot` و چرخه‌ها |
+| | `graph [directory]` | خروجی گراف وابستگی `GraphSnapshot` و چرخه‌ها (`--json`، `--output <path>`، `--html [path]` نمایشگر آفلاین) |
 | | `search <query> [directory]` | جست‌وجوی نام نمادها (غیرحساس به حروف بزرگ/کوچک) |
 | | `dependencies <file>` / `dependents <file>` / `impact <file>` | ردیابی وابستگی‌ها و فایل‌های متأثر با کوتاه‌ترین مسیر (`--depth`, `--runtime-only`, `--json`) |
 | **اعمال قوانین** | `check [directory]` | اجرای قوانین (`--preset`, `--config`, `--baseline [path]`, `--changed`, `--staged`, `--base <ref>`, `--no-progress`, `--json`) |
@@ -297,8 +301,8 @@ codex mcp list
 pnpm install --frozen-lockfile
 pnpm build
 pnpm typecheck
-pnpm lint        # بررسی Biome روی ۱۹۷ فایل: ۰ خطا و ۰ هشدار
-pnpm test        # ۴۱ فایل تست (۲۱۵ تست) با موفقیت پاس شد
+pnpm lint        # بررسی Biome روی ۲۰۰ فایل: ۰ خطا و ۰ هشدار
+pnpm test        # ۴۲ فایل تست (۲۲۱ تست) با موفقیت پاس شد
 node packages/cli/dist/index.js check
 ```
 
@@ -307,9 +311,8 @@ node packages/cli/dist/index.js check
 ### خلاصه بنچمارک بهره‌وری توکن MCP و بازیابی کانتکست (فاز ۵)
 اندازه‌گیری‌شده روی Windows x64 / Node `v22.18.0` با ورک‌اسپیس ۱۵-فایلی ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)؛ شمارش توکن بر اساس تقریب `Math.ceil(chars / 4)` است، نه توکنایزر دقیق مدل):
 
-- **خروجی‌های MCP (مجموعه ۲۲ فراخوانی)**: از `75,957 B` (`~18,999` توکن تقریبی، `160,110 B` wire) در خط‌پایه پیش از فاز ۵ به **`38,306 B`** (`~9,584`، **`-49.6%`**) در حالت پیش‌فرض `standard-all` و **`23,829 B`** (`~5,965`، **`-68.6%`**) در حالت `compact-all` کاهش یافت. همچنین `--tool-profile core` تعاریف ابزار را از ۲۱ (`11,031 B`) به ۱۱ (`6,235 B`، **`-44.8%`** نسبت به `11,293 B`) کاهش می‌دهد.
+- **خروجی‌های MCP (مجموعه ۲۲ فراخوانی)**: از `75,957 B` (`~18,999` توکن تقریبی، `160,110 B` wire) در خط‌پایه پیش از فاز ۵ به **`38,306 B`** (`~9,584`، **`-49.6%`**) در حالت پیش‌فرض `standard-all` و **`23,829 B`** (`~5,965`، **`-68.6%`**) در حالت `compact-all` کاهش یافت. همچنین `--tool-profile core` تعاریف ابزار را از ۲۱ (`11,167 B`) به ۱۱ (`6,303 B`، **`-44.2%`** نسبت به `11,293 B`) کاهش می‌دهد.
 - **بازیابی کانتکست (`tasks.json`, `k=5`)**: `recall@5` از `0.917` به **`1.000`** (`precision@5`: از `0.600` به **`0.667`**) ارتقا یافت و `profile-compact` میانگین حجم را به **`2,448 B`** (`~612` توکن تقریبی، `-58.3%`) رساند؛ در ۷ سناریوی واقعی‌تر (`realistic-tasks.json`) نیز `profile-standard` به **`recall@5 = 1.000`** رسید.
-```
 
 <div dir="rtl">
 

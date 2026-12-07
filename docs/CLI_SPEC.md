@@ -18,7 +18,7 @@ Analysis-backed CLI commands (`index`, `index rebuild`, `scan`, `graph`, `check`
 | `baseline create [directory]` | Writes a baseline snapshot (default `.archweave/baseline.json` or `--output` / `--baseline` / `config.baseline`). Refuses incomplete scans (`exit 2`). |
 | `baseline compare [directory]` | Compares current violations against a stored baseline (`existing`, `new`, `resolved`, `stale`, and config compatibility). |
 | `scan [directory]` | Emits source analysis, partial semantics, diagnostics, cycles, and workspace data. Supports `--json` and `--no-progress`. |
-| `graph [directory]` | Includes serialized `GraphSnapshot` in JSON; human output lists dependency edges. Supports `--json` and `--no-progress`. |
+| `graph [directory]` | Includes serialized `GraphSnapshot` in JSON; human output lists dependency edges. Supports `--json`, `-o, --output <path>` (write JSON safely inside the workspace), `--html [path]` (write a self-contained offline interactive HTML graph viewer; defaults to `.archweave/graph.html`), and `--no-progress`. |
 | `search <query> [directory]` | Case-insensitive substring search of discovered symbols. Supports `--json` and `--no-progress`. |
 | `dependencies <file> [directory]` | Reachable static file dependencies (`--depth 0..100`, `--runtime-only`, `--json`, `--no-progress`). |
 | `dependents <file> [directory]` | Reachable static file dependents (`--depth 0..100`, `--runtime-only`, `--json`, `--no-progress`). |
@@ -32,6 +32,15 @@ Analysis-backed CLI commands (`index`, `index rebuild`, `scan`, `graph`, `check`
 | `cache status [directory]` | Reports `.archweave/cache/` schema/tool versions, aggregate size, limits, retained generations, validation status, and trust model without mutating files. Supports `--json`, `--config <path>`, `--preset <preset>`. |
 | `cache clear [directory]` | Safely deletes only validated ArchWeave-owned files inside `.archweave/cache/`, preserving `baseline.json`, `snapshots/`, `AGENTS.md`, config, and sources. Refuses symlinks or unexpected entries (`exit 2`). Supports `--json`. |
 | `mcp serve [directory]` | Starts the read-only local stdio MCP server; supports `--tool-profile <all\|core>`. Protocol output uses stdout; errors use stderr. |
+
+## Graph Export & Offline HTML Viewer
+
+`archweave graph [directory]` writes directly to `stdout` by default (`Edges` summary in human mode, or full `GraphSnapshot` + analysis JSON with `--json`). To write files safely inside the workspace:
+
+- **`-o, --output <path>`**: Writes the full JSON graph payload (`{ ...analysis, graph, cache, execution }`) to a workspace-relative path.
+- **`--html [path]`**: Generates a deterministic, self-contained, offline interactive HTML dependency graph viewer (defaults to `.archweave/graph.html` when passed without a path).
+- **Interactive capabilities**: Switch between **Files** and **Packages** views, toggle **Clustered Flow** vs **Force Settled** layouts, search/filter by group/cycles/violations, isolate a selected node's 1-hop neighborhood, and inspect outgoing dependencies, incoming dependents, rule violations, cycles, and declared symbols.
+- **Safety & containment**: Output paths must remain workspace-relative and are rejected (`exit 2`) if they use `..`, target sensitive paths (`.env*`, `.git`, `.ssh`, key files), target `.archweave/cache` or `.archweave/snapshots`, or traverse symlinks. Generated HTML sets a strict CSP (`default-src 'none'`), makes zero external requests, escapes JSON script boundaries, and never renders repository strings via `innerHTML`.
 
 ## Progress Reporting & Human Output Formatting
 

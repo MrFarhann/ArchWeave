@@ -300,4 +300,177 @@ describe('MCP Phase 5 efficiency, profiles, and progress', () => {
       },
     );
   }, 30000);
+
+  it('keeps MCP detail and context profile independent without overriding one another', async () => {
+    const root = createSampleRepo();
+    await withClient(
+      [path.resolve('packages/mcp/dist/stdio.js'), root],
+      'auto',
+      async (client) => {
+        const compactContextDetailedEnvelope = await client.callTool({
+          name: 'get_context_pack',
+          arguments: {
+            query: 'service',
+            profile: 'compact',
+            detail: 'detailed',
+          },
+        });
+        const sc1 = compactContextDetailedEnvelope.structuredContent as {
+          analysis: { analyzedAt?: string; limitations?: string[] };
+          context: {
+            profile: string;
+            tokenEstimate: { budgetTokens: number };
+            files: Array<Record<string, unknown>>;
+          };
+        };
+        expect(sc1.context.profile).toBe('compact');
+        expect(sc1.context.tokenEstimate.budgetTokens).toBe(1500);
+        expect(
+          sc1.context.files.every(
+            (file) =>
+              file.score === undefined &&
+              file.relevanceReason === undefined &&
+              file.effectiveRules === undefined,
+          ),
+        ).toBe(true);
+        expect(typeof sc1.analysis.analyzedAt).toBe('string');
+        expect((sc1.analysis.limitations ?? []).length).toBeGreaterThan(0);
+
+        const detailedContextCompactEnvelope = await client.callTool({
+          name: 'get_context_pack',
+          arguments: {
+            query: 'service',
+            profile: 'detailed',
+            detail: 'compact',
+          },
+        });
+        const sc2 = detailedContextCompactEnvelope.structuredContent as {
+          analysis: { analyzedAt?: string; limitations?: string[] };
+          context: {
+            profile: string;
+            tokenEstimate: { budgetTokens: number };
+            limitations: string[];
+            files: Array<Record<string, unknown>>;
+          };
+        };
+        expect(sc2.context.profile).toBe('detailed');
+        expect(sc2.context.tokenEstimate.budgetTokens).toBe(8000);
+        expect(
+          sc2.context.files.every((file) => typeof file.score === 'number'),
+        ).toBe(true);
+        expect(sc2.context.limitations.length).toBeGreaterThanOrEqual(3);
+        expect(sc2.analysis.analyzedAt).toBeUndefined();
+        expect(sc2.analysis.limitations).toBeUndefined();
+
+        const defaultProfileCompactEnvelope = await client.callTool({
+          name: 'get_context_pack',
+          arguments: {
+            query: 'service',
+            detail: 'compact',
+          },
+        });
+        const sc3 = defaultProfileCompactEnvelope.structuredContent as {
+          analysis: { limitations?: string[] };
+          context: {
+            profile: string;
+            tokenEstimate: { budgetTokens: number };
+          };
+        };
+        expect(sc3.context.profile).toBe('standard');
+        expect(sc3.context.tokenEstimate.budgetTokens).toBe(4000);
+        expect(sc3.analysis.limitations).toBeUndefined();
+
+        const moduleCtx = await client.callTool({
+          name: 'get_module_context',
+          arguments: {
+            file: 'src/feature/service.ts',
+            profile: 'compact',
+            detail: 'detailed',
+          },
+        });
+        const sc4 = moduleCtx.structuredContent as {
+          analysis: { limitations?: string[] };
+          context: {
+            profile: string;
+            tokenEstimate: { budgetTokens: number };
+          };
+        };
+        expect(sc4.context.profile).toBe('compact');
+        expect(sc4.context.tokenEstimate.budgetTokens).toBe(1500);
+        expect((sc4.analysis.limitations ?? []).length).toBeGreaterThan(0);
+      },
+    );
+  }, 30000);
+
+  it('exercises all 21 tools in the default all tool profile without silent capability loss', async () => {
+    const root = createSampleRepo();
+    await withClient(
+      [path.resolve('packages/mcp/dist/stdio.js'), root],
+      'auto',
+      async (client) => {
+        const listed = await client.listTools();
+        const listedNames = listed.tools.map((t) => t.name);
+        expect(listedNames).toHaveLength(21);
+
+        const symbolsResult = await client.callTool({
+          name: 'search_symbols',
+          arguments: { query: 'runService' },
+        });
+        expect(symbolsResult.isError).not.toBe(true);
+        const symbolId = (
+          symbolsResult.structuredContent as {
+            symbols: { items: Array<{ id: string }> };
+          }
+        ).symbols.items[0]?.id;
+        expect(typeof symbolId).toBe('string');
+
+        const invocations: Array<[string, Record<string, unknown>]> = [
+          ['get_project_overview', {}],
+          ['refresh_project', {}],
+          ['get_workspace_packages', {}],
+          ['get_frameworks', {}],
+          ['get_architecture', {}],
+          ['get_rules', {}],
+          ['get_violations', {}],
+          ['search_symbols', { query: 'runService' }],
+          ['get_symbol', { id: symbolId }],
+          ['get_context_pack', { query: 'service' }],
+          ['get_module_context', { file: 'src/feature/service.ts' }],
+          ['get_dependencies', { file: 'src/index.ts' }],
+          ['get_dependents', { file: 'src/shared/helper.ts' }],
+          ['analyze_impact', { file: 'src/shared/helper.ts' }],
+          [
+            'get_dependency_path',
+            { from: 'src/index.ts', to: 'src/shared/helper.ts' },
+          ],
+          ['get_baseline_status', {}],
+          [
+            'suggest_file_location',
+            {
+              packagePath: '.',
+              module: 'feature',
+              entityType: 'service',
+              proposedName: 'billing-service',
+            },
+          ],
+          ['get_similar_modules', { sourceFile: 'src/feature/service.ts' }],
+          ['validate_changes', { mode: 'changed' }],
+          ['get_index_status', {}],
+          ['get_cache_status', {}],
+        ];
+        expect(invocations.map(([name]) => name).sort()).toEqual(
+          [...listedNames].sort(),
+        );
+
+        for (const [name, args] of invocations) {
+          const response = await client.callTool({ name, arguments: args });
+          expect(response.isError, `${name} returned an error`).not.toBe(true);
+          expect(
+            response.structuredContent,
+            `${name} missing structuredContent`,
+          ).toBeDefined();
+        }
+      },
+    );
+  }, 30000);
 });

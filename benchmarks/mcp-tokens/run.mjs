@@ -164,9 +164,10 @@ async function runSingle(detail, toolProfile) {
       if (!detail || !supportsDetail(toolName)) return args;
       const def = listed.tools.find((t) => t.name === toolName);
       const props = def?.inputSchema?.properties ?? {};
-      if ('detail' in props) return { ...args, detail };
-      if ('profile' in props) return { ...args, profile: detail };
-      return args;
+      const next = { ...args };
+      if ('detail' in props) next.detail = detail;
+      if ('profile' in props) next.profile = detail;
+      return next;
     };
 
     const calls = [

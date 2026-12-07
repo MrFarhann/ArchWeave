@@ -600,7 +600,12 @@ export function createMcpServer(
               targetFiles: [file],
               profile: detail,
               maxFiles: 1,
-              maxTokens: detail === 'compact' ? 1500 : 4000,
+              maxTokens:
+                detail === 'detailed'
+                  ? 8000
+                  : detail === 'compact'
+                    ? 1500
+                    : 4000,
               traversalDepth: 0,
               includeTests: false,
             },
@@ -805,6 +810,7 @@ export function createMcpServer(
             query: z.string().trim().min(1).max(1000).optional(),
             targetFiles: z.array(fileSchema).max(20).optional(),
             profile: contextProfileSchema,
+            detail: detailSchema,
             taskKind: taskKindSchema,
             maxFiles: z.number().int().min(1).max(50).optional(),
             maxTokens: z.number().int().min(1).max(32000).optional(),
@@ -822,16 +828,18 @@ export function createMcpServer(
         annotations: annotation,
       },
       async (input, ctx) => {
-        const profile = input.profile ?? 'standard';
+        const { detail, ...contextInput } = input;
+        const profile = contextInput.profile ?? 'standard';
+        const responseDetail = detail ?? profile;
         const snapshot = await session.getSnapshot(
           createMcpProgressHandler(ctx),
         );
         const context = buildContext(
           snapshot.report,
-          { root: snapshot.report.analysis.root, ...input, profile },
+          { root: snapshot.report.analysis.root, ...contextInput, profile },
           { ruleRegistry: rules },
         );
-        return output(snapshot, { context }, profile);
+        return output(snapshot, { context }, responseDetail);
       },
     );
   if (shouldExpose('get_module_context'))
@@ -845,6 +853,7 @@ export function createMcpServer(
             module: z.string().trim().min(1).max(1000).optional(),
             query: z.string().trim().min(1).max(1000).optional(),
             profile: contextProfileSchema,
+            detail: detailSchema,
             maxFiles: z.number().int().min(1).max(50).optional(),
             maxTokens: z.number().int().min(1).max(32000).optional(),
           })
@@ -858,9 +867,18 @@ export function createMcpServer(
         annotations: annotation,
       },
       async (
-        { file, module, query, profile = 'standard', maxFiles, maxTokens },
+        {
+          file,
+          module,
+          query,
+          profile = 'standard',
+          detail,
+          maxFiles,
+          maxTokens,
+        },
         ctx,
       ) => {
+        const responseDetail = detail ?? profile;
         const snapshot = await session.getSnapshot(
           createMcpProgressHandler(ctx),
         );
@@ -885,7 +903,7 @@ export function createMcpServer(
               ...(file ? { file } : { query: module ?? query }),
             },
           },
-          profile,
+          responseDetail,
         );
       },
     );

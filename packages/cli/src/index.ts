@@ -14,6 +14,7 @@ import {
   createBaseline,
   createDefaultRuleRegistry,
   DEFAULT_BASELINE_FILE,
+  DEFAULT_GRAPH_HTML_FILE,
   initializeProject,
   inspectArchitectureCandidates,
   inspectPersistentCacheStatus,
@@ -23,6 +24,8 @@ import {
   searchSymbols,
   suggestFileLocations,
   writeBaseline,
+  writeGraphHtml,
+  writeGraphJson,
   validateModifiedWorkspace,
   type AnalysisProgressCallback,
   type AnalysisSessionSnapshot,
@@ -967,15 +970,30 @@ withProgressOption(
 );
 
 for (const name of ['scan', 'graph'] as const) {
-  withProgressOption(
-    program
-      .command(name)
-      .argument('[directory]', 'project directory', '.')
-      .option('--json', 'output structured JSON'),
-  ).action(
+  const commandSpec = program
+    .command(name)
+    .argument('[directory]', 'project directory', '.')
+    .option('--json', 'output structured JSON');
+  if (name === 'graph') {
+    commandSpec
+      .option(
+        '-o, --output <path>',
+        'write structured JSON graph output to a workspace-relative file',
+      )
+      .option(
+        '--html [path]',
+        `write an offline interactive HTML graph viewer (default: ${DEFAULT_GRAPH_HTML_FILE})`,
+      );
+  }
+  withProgressOption(commandSpec).action(
     async (
       directory: string,
-      options: { json?: boolean; progress?: boolean },
+      options: {
+        json?: boolean;
+        progress?: boolean;
+        output?: string;
+        html?: boolean | string;
+      },
       command: Command,
     ) => {
       const snapshot = await runWithProgress(
@@ -985,7 +1003,7 @@ for (const name of ['scan', 'graph'] as const) {
         name === 'graph' ? 'Building workspace graph' : 'Scanning workspace',
       );
       const result = snapshot.report.analysis;
-      output(
+      const graphPayload =
         name === 'graph'
           ? {
               ...result,
@@ -997,62 +1015,146 @@ for (const name of ['scan', 'graph'] as const) {
               ...result,
               cache: snapshot.persistentCache,
               execution: snapshot.execution,
-            },
-        options.json,
-        () => {
-          console.log(
-            formatHumanReport(
-              name === 'graph' ? 'Dependency Graph' : 'Workspace Scan',
-              [
-                {
-                  title: 'Workspace',
-                  rows: [
-                    ['Files analyzed', result.files.length],
-                    ['Dependencies', result.edges.length],
-                    ['Cycles', result.cycles.length],
-                    ['Runtime cycles', result.runtimeCycles.length],
-                    ['Diagnostics', result.diagnostics.length],
-                  ],
-                },
-                {
-                  title: 'Packages',
-                  lines: result.workspace.packages.map(
-                    (pkg) =>
-                      `${pkg.path}: ${pkg.adapters.map((adapter) => adapter.adapter).join(', ') || 'no adapters detected'}`,
-                  ),
-                },
-                ...(name === 'graph'
+            };
+
+      if (
+        name === 'graph' &&
+        (options.output !== undefined || options.html !== undefined)
+      ) {
+        const root = snapshot.report.analysis.root;
+        const writtenJsonFile =
+          options.output !== undefined
+            ? await writeGraphJson(root, graphPayload, options.output)
+            : undefined;
+        const writtenHtmlFile =
+          options.html !== undefined
+            ? await writeGraphHtml(
+                root,
+                snapshot.report,
+                typeof options.html === 'string'
+                  ? options.html
+                  : DEFAULT_GRAPH_HTML_FILE,
+                { ruleRegistry: ruleRegistry() },
+              )
+            : undefined;
+
+        output(
+          {
+            schemaVersion: 1,
+            ...(writtenJsonFile ? { outputFile: writtenJsonFile } : {}),
+            ...(writtenHtmlFile ? { htmlFile: writtenHtmlFile } : {}),
+            files: result.files.length,
+            dependencies: result.edges.length,
+            graphNodes: snapshot.report.graph.nodes.length,
+            graphEdges: snapshot.report.graph.edges.length,
+            cycles: result.cycles.length,
+            runtimeCycles: result.runtimeCycles.length,
+            violations: snapshot.report.check.summary.total,
+            cache: snapshot.persistentCache,
+            execution: snapshot.execution,
+          },
+          options.json,
+          () => {
+            console.log(
+              formatHumanReport(
+                'Dependency Graph',
+                [
+                  {
+                    title: 'Workspace',
+                    rows: [
+                      ['Files analyzed', result.files.length],
+                      ['Dependencies', result.edges.length],
+                      ['Cycles', result.cycles.length],
+                      ['Runtime cycles', result.runtimeCycles.length],
+                      ['Violations', snapshot.report.check.summary.total],
+                      ['Diagnostics', result.diagnostics.length],
+                    ],
+                  },
+                  {
+                    title: 'Output',
+                    rows: [
+                      ...(writtenJsonFile
+                        ? ([['JSON file', writtenJsonFile]] as const)
+                        : []),
+                      ...(writtenHtmlFile
+                        ? ([['HTML file', writtenHtmlFile]] as const)
+                        : []),
+                    ],
+                  },
+                  {
+                    title: 'Analysis',
+                    rows: [
+                      ['Mode', snapshot.execution.analysisMode],
+                      ['Cache', formatCacheLine(snapshot.persistentCache)],
+                      ['Freshness', snapshot.freshness],
+                    ],
+                  },
+                ],
+                writtenHtmlFile
                   ? [
-                      {
-                        title: 'Edges',
-                        lines: result.edges.map(
-                          (edge) =>
-                            `${edge.from} -> ${edge.to ?? edge.specifier} (${edge.resolution}, ${edge.kind})`,
-                        ),
-                      },
+                      'Open the HTML file in your browser to inspect the dependency graph offline.',
                     ]
-                  : []),
-                {
-                  title: 'Analysis',
-                  rows: [
-                    ['Mode', snapshot.execution.analysisMode],
-                    ['Cache', formatCacheLine(snapshot.persistentCache)],
-                    ['Freshness', snapshot.freshness],
-                  ],
-                },
-              ],
-            ),
-          );
-          for (const warning of result.workspace.warnings) {
-            console.error(`Workspace: ${warning}`);
-          }
-          for (const diagnostic of result.diagnostics) {
-            console.error(
-              `${diagnostic.file}:${diagnostic.line}:${diagnostic.column} ${diagnostic.message}`,
+                  : [],
+              ),
             );
-          }
-        },
-      );
+          },
+        );
+        return;
+      }
+
+      output(graphPayload, options.json, () => {
+        console.log(
+          formatHumanReport(
+            name === 'graph' ? 'Dependency Graph' : 'Workspace Scan',
+            [
+              {
+                title: 'Workspace',
+                rows: [
+                  ['Files analyzed', result.files.length],
+                  ['Dependencies', result.edges.length],
+                  ['Cycles', result.cycles.length],
+                  ['Runtime cycles', result.runtimeCycles.length],
+                  ['Diagnostics', result.diagnostics.length],
+                ],
+              },
+              {
+                title: 'Packages',
+                lines: result.workspace.packages.map(
+                  (pkg) =>
+                    `${pkg.path}: ${pkg.adapters.map((adapter) => adapter.adapter).join(', ') || 'no adapters detected'}`,
+                ),
+              },
+              ...(name === 'graph'
+                ? [
+                    {
+                      title: 'Edges',
+                      lines: result.edges.map(
+                        (edge) =>
+                          `${edge.from} -> ${edge.to ?? edge.specifier} (${edge.resolution}, ${edge.kind})`,
+                      ),
+                    },
+                  ]
+                : []),
+              {
+                title: 'Analysis',
+                rows: [
+                  ['Mode', snapshot.execution.analysisMode],
+                  ['Cache', formatCacheLine(snapshot.persistentCache)],
+                  ['Freshness', snapshot.freshness],
+                ],
+              },
+            ],
+          ),
+        );
+        for (const warning of result.workspace.warnings) {
+          console.error(`Workspace: ${warning}`);
+        }
+        for (const diagnostic of result.diagnostics) {
+          console.error(
+            `${diagnostic.file}:${diagnostic.line}:${diagnostic.column} ${diagnostic.message}`,
+          );
+        }
+      });
     },
   );
 }
@@ -1233,7 +1335,7 @@ withProgressOption(
     .option('--json', 'output structured JSON')
     .option(
       '--profile <profile>',
-      'context detail profile: compact, standard, detailed',
+      'context retrieval profile: compact, standard, detailed',
     )
     .option(
       '--task <kind>',

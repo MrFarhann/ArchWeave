@@ -1,7 +1,12 @@
 import { realpathSync } from 'node:fs';
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isSensitiveComponent } from '../discovery/source-files.js';
+import {
+  assertContainedPath,
+  validateWorkspaceRelativePath,
+  writeContainedTextFile,
+} from '../fs-contained.js';
 import type { ArchitectureCheckResult } from '../rules/engine.js';
 import type { RuleSeverity, RuleViolation } from '../rules/types.js';
 import { isPlainObject } from '../rules/schema.js';
@@ -59,50 +64,7 @@ export interface BaselineComparison {
 }
 
 function validateBaselineRelativePath(relativePath: string): string {
-  const normalized = relativePath.trim().replaceAll('\\', '/');
-  if (
-    !normalized ||
-    path.posix.isAbsolute(normalized) ||
-    path.win32.isAbsolute(normalized) ||
-    normalized
-      .split('/')
-      .some((part) => part === '..' || isSensitiveComponent(part))
-  ) {
-    throw new Error(
-      `Invalid baseline path "${relativePath}": must remain within workspace root and not target sensitive paths such as .env`,
-    );
-  }
-  return path.posix.normalize(normalized);
-}
-
-function assertContainedPath(root: string, target: string): void {
-  const rel = path.relative(root, target);
-  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-    throw new Error(`Baseline path escapes workspace root: ${target}`);
-  }
-}
-
-async function assertNoSymlinkAncestors(
-  root: string,
-  targetFile: string,
-): Promise<void> {
-  const rel = path.relative(root, targetFile);
-  const parts = rel.split(path.sep).filter(Boolean);
-  let current = root;
-  for (let i = 0; i < parts.length - 1; i++) {
-    current = path.join(current, parts[i]);
-    try {
-      const info = await lstat(current);
-      if (info.isSymbolicLink() || !info.isDirectory()) {
-        throw new Error(
-          `Refusing to traverse symlinked or non-directory baseline parent: ${current}`,
-        );
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') break;
-      throw error;
-    }
-  }
+  return validateWorkspaceRelativePath(relativePath, 'baseline');
 }
 
 export function createBaseline(
@@ -204,27 +166,13 @@ export async function writeBaseline(
   baseline: ArchitectureBaseline,
   baselinePath: string = DEFAULT_BASELINE_FILE,
 ): Promise<string> {
-  const root = realpathSync.native(directory);
-  const rel = validateBaselineRelativePath(baselinePath);
-  const file = path.resolve(root, rel);
-  assertContainedPath(root, file);
-  await assertNoSymlinkAncestors(root, file);
-  await mkdir(path.dirname(file), { recursive: true });
-  const parentActual = realpathSync.native(path.dirname(file));
-  assertContainedPath(root, parentActual);
-  try {
-    const existing = await lstat(file);
-    if (existing.isSymbolicLink() || !existing.isFile()) {
-      throw new Error(
-        `Refusing to overwrite symlink or non-regular baseline: ${file}`,
-      );
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
   const validated = validateBaseline(baseline);
-  await writeFile(file, `${JSON.stringify(validated, null, 2)}\n`, 'utf8');
-  return file;
+  return writeContainedTextFile(
+    directory,
+    baselinePath,
+    `${JSON.stringify(validated, null, 2)}\n`,
+    { label: 'baseline' },
+  );
 }
 
 export async function readBaseline(
@@ -234,7 +182,7 @@ export async function readBaseline(
   const root = realpathSync.native(directory);
   const rel = validateBaselineRelativePath(baselinePath);
   const file = path.resolve(root, rel);
-  assertContainedPath(root, file);
+  assertContainedPath(root, file, 'Baseline');
   try {
     const stat = await lstat(file);
     if (stat.isSymbolicLink() || !stat.isFile()) {
@@ -244,7 +192,7 @@ export async function readBaseline(
       throw new Error(`Baseline exceeds 4 MiB limit: ${file}`);
     }
     const actual = realpathSync.native(file);
-    assertContainedPath(root, actual);
+    assertContainedPath(root, actual, 'Baseline');
     if (
       path.relative(root, actual).split(path.sep).some(isSensitiveComponent)
     ) {

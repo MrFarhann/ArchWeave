@@ -742,4 +742,101 @@ describe('agent context retrieval', () => {
     expect(fixTask.violations.length).toBeGreaterThan(0);
     expect(fixTask.boundaryConstraints.length).toBeGreaterThan(0);
   });
+
+  it('preserves ranking, constraints, violations, and incomplete warnings when minimal-metadata flags are used', async () => {
+    const root = fixture();
+    const report = await checkWorkspace(root);
+    const standard = buildContext(report, {
+      root,
+      targetFiles: ['packages/app/src/shared/payment.ts'],
+      profile: 'standard',
+      includeImpact: true,
+    });
+    const minimal = buildContext(report, {
+      root,
+      targetFiles: ['packages/app/src/shared/payment.ts'],
+      profile: 'standard',
+      includeImpact: true,
+      includeReasons: false,
+      includeScores: false,
+      includeEffectiveRules: false,
+      includeLimitations: false,
+    });
+
+    expect(minimal).toEqual(
+      buildContext(report, {
+        root,
+        targetFiles: ['packages/app/src/shared/payment.ts'],
+        profile: 'standard',
+        includeImpact: true,
+        includeReasons: false,
+        includeScores: false,
+        includeEffectiveRules: false,
+        includeLimitations: false,
+      }),
+    );
+    expect(minimal.files.map((entry) => entry.file)).toEqual(
+      standard.files.map((entry) => entry.file),
+    );
+    expect(
+      minimal.files.every((entry) => entry.relevanceReason === undefined),
+    ).toBe(true);
+    expect(minimal.files.every((entry) => entry.score === undefined)).toBe(
+      true,
+    );
+    expect(
+      minimal.files.every((entry) => entry.effectiveRules === undefined),
+    ).toBe(true);
+    expect(minimal.limitations).toEqual([]);
+    expect(minimal.boundaryConstraints).toEqual(standard.boundaryConstraints);
+    expect(minimal.boundaryConstraints).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('no-forbidden-imports (error)'),
+      ]),
+    );
+    expect(minimal.violations).toEqual(standard.violations);
+    expect(minimal.violations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ruleId: 'no-forbidden-imports',
+          severity: 'error',
+          file: 'packages/app/src/feature/refund.ts',
+        }),
+      ]),
+    );
+    expect(minimal.affectedModules).toEqual(standard.affectedModules);
+    expect(minimal.affectedModules.length).toBeGreaterThan(0);
+    expect(minimal.truncated).toBe(standard.truncated);
+    expect(minimal.tokenEstimate.bytes).toBeLessThan(
+      standard.tokenEstimate.bytes,
+    );
+
+    const incompleteReport: typeof report = {
+      ...report,
+      analysis: {
+        ...report.analysis,
+        diagnostics: [
+          ...report.analysis.diagnostics,
+          {
+            category: 'incomplete',
+            severity: 'warning',
+            code: 'TEST_INCOMPLETE',
+            message: 'Simulated incomplete analysis',
+          },
+        ],
+      },
+    };
+    const minimalIncomplete = buildContext(incompleteReport, {
+      root,
+      targetFiles: ['packages/app/src/shared/payment.ts'],
+      profile: 'standard',
+      includeReasons: false,
+      includeScores: false,
+      includeEffectiveRules: false,
+      includeLimitations: false,
+    });
+    expect(minimalIncomplete.limitations).toContain(
+      'Analysis is incomplete; results may omit files or relationships.',
+    );
+  });
 });

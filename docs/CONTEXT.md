@@ -4,15 +4,24 @@
 
 ## Profiles and Budgets
 
-Core `buildContext` and CLI/MCP surfaces support explicit **detail profiles** (`profile: 'compact' | 'standard' | 'detailed'`, CLI `--profile <profile>`, MCP `get_context_pack`/`get_module_context`):
+Core `buildContext` and CLI/MCP surfaces support explicit **context retrieval profiles** (`profile: 'compact' | 'standard' | 'detailed'`, CLI `--profile <profile>`, MCP `get_context_pack`/`get_module_context` `profile`):
 
-| Profile | `maxFiles` | `maxTokens` Budget (Heuristic) | `traversalDepth` | `includeTests` Default | `effectiveRules` | `relevanceReason` & `score` | Static `limitations` |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **`compact`** | `6` | `1,500` | `1` | `false` | Omitted (`false`; boundary constraints still summarized) | Omitted (`false`) | Warning-only (omits static disclaimers unless incomplete/truncated) |
-| **`standard`** | `12` | `4,000` | `1` (`2` for dependency investigation) | `true` | Active rules only (`severity !== 'off'`) | `relevanceReason` kept, `score` omitted | Warning-only |
-| **`detailed`** | `20` | `8,000` | `2` | `true` | All rules including `'off'` overrides | Both kept | Static + warning limitations |
+| Profile | Intended Use | `maxFiles` | `maxTokens` Budget (Heuristic) | `traversalDepth` | `includeTests` Default | `effectiveRules` | `relevanceReason` & `score` | Static `limitations` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **`compact`** | Targeted, low-complexity tasks where reduced context (without tests or per-file metadata) is acceptable | `6` | `1,500` | `1` | `false` | Omitted (`false`; boundary constraints still summarized) | Omitted (`false`) | Warning-only (omits static disclaimers unless incomplete/truncated) |
+| **`standard`** | Safe general-purpose default for coding agents (MCP `get_context_pack` / `get_module_context` default) | `12` | `4,000` | `1` (`2` for dependency investigation) | `true` | Active rules only (`severity !== 'off'`) | `relevanceReason` kept, `score` omitted | Warning-only |
+| **`detailed`** | Complex architecture investigations requiring deeper traversal, scores, `'off'` overrides, and full disclaimers | `20` | `8,000` | `2` | `true` | All rules including `'off'` overrides | Both kept | Static + warning limitations |
 
-When `profile` is omitted in direct `@archweave/core` calls, `buildContext` preserves full backward-compatible Phase 3 fields and defaults (`maxFiles=12`, `maxTokens=4000`, `includeTests=true`, `includeImpact=false` unless requested or overridden by explicit `taskKind`). Note that `compact` omits repetitive `effectiveRules`, empty `namingConventions`, `score`, `relevanceReason`, and static disclaimers, while always retaining compact `boundaryConstraints`, `violations`, and incomplete/truncation warnings.
+When `profile` is omitted in direct `@archweave/core` `buildContext` calls or `archweave context`, backward-compatible Phase 3 defaults are preserved (`maxFiles=12`, `maxTokens=4000`, `includeTests=true`, `includeImpact=false` unless requested or overridden by explicit `taskKind`, plus `effectiveRules: true`, `relevanceReason`, `score`, and static `limitations`). In MCP (`get_context_pack` and `get_module_context`), omitting `profile` defaults to **`standard`**, while MCP envelope verbosity is controlled separately by `detail` (see [MCP specification](MCP_SPEC.md) — `detail` and `profile` never override one another). Note that `compact` omits repetitive `effectiveRules`, empty `namingConventions`, `score`, `relevanceReason`, and static disclaimers, while always retaining compact `boundaryConstraints`, `violations`, and incomplete/truncation warnings.
+
+## Fine-Grained Metadata Controls (`minimal-metadata`)
+
+Programmatic `@archweave/core` callers can further trim per-file metadata without switching away from `standard` ranking/budgets using `ContextRetrievalRequest` flags (`includeReasons: false`, `includeScores: false`, `includeEffectiveRules: false`, `includeLimitations: false` — evaluated as `minimal-metadata` in [benchmarks](BENCHMARKS.md)):
+
+- **Omitted**: `files[].relevanceReason`, `files[].score`, `files[].effectiveRules` (when `false`), and static `limitations` disclaimers.
+- **Preserved**: Ranked `files` (plus `module`/`layer`/`feature`/`domain`/`isPublicApi`/`isInternal` and applicable `namingConventions`), `boundaryConstraints` (including boundary rule IDs and severities), `violations` (`ruleId`, `severity`, location, `fingerprint`), `affectedModules` (when `includeImpact: true`), `relatedTests`, `symbols`, `truncated`, `tokenEstimate`, and dynamic incomplete/traversal-truncation `limitations`.
+
+`minimal-metadata` remains a benchmark/programmatic flag combination rather than the default or a fourth profile because omitting `effectiveRules` hides non-boundary active rule IDs/severities (such as `enforce-public-api` or `no-circular-dependencies` when no active violation exists) and omitting `relevanceReason` removes per-file dependency/dependent relationship explanations.
 
 ## Task-Oriented Ranking (`taskKind`)
 
