@@ -8,6 +8,7 @@
     <a href="README.md"><strong>English</strong></a> &nbsp;·&nbsp; <a href="README.fa.md"><strong>فارسی (Persian)</strong></a>
   </p>
   <p>
+    <a href="https://www.npmjs.com/org/archweave"><img src="https://img.shields.io/npm/v/@archweave/cli?style=flat-square&label=npm&color=cb3837" alt="npm @archweave/cli" /></a>
     <img src="https://img.shields.io/badge/status-active%20preview-indigo?style=flat-square" alt="وضعیت: پیش‌نمایش فعال" />
     <img src="https://img.shields.io/badge/node-%3E%3D22-teal?style=flat-square" alt="Node >= 22" />
     <img src="https://img.shields.io/badge/typescript-~5.9.2-blue?style=flat-square" alt="TypeScript ~5.9.2" />
@@ -64,13 +65,15 @@
 | **فاز ۴.۴ — کش پایدار بین‌پردازشی و ایندکس** | ذخیره‌سازی نسخه‌دار `.archweave/cache/` (`metadata.json` و حداکثر ۵ نسل در `generations/`)، قفل هماهنگ همزمان، دستورات CLI (`index`, `index rebuild`, `index status`, `cache status`, `cache clear`) و ابزارهای MCP (`get_index_status`, `get_cache_status`) | **پیاده‌سازی‌شده در پیش‌نمایش ۴.۴** | با مدل امنیتی `recompute-semantic-and-architecture`: کشف فایل، ساختار ورک‌اسپیس، نگاشت `tsconfig` و هش ورودی‌ها پس از راستی‌آزمایی بین پردازش‌ها دوباره استفاده می‌شوند، اما تحلیل معنایی و قوانین دوباره اجرا می‌گردند. **فاز ۴ هنوز تمام نشده است.** |
 | **بخش‌های باقی‌مانده فاز ۴** | کش پایدار نتایج معنایی/گراف بین پردازش‌ها، دستورات `snapshot` و `drift` در CLI/MCP، حالت `watch` زنده و تحلیل تاریخی گیت | **پیاده‌سازی نشده ❌** | یک پیش‌نمونه ذخیره‌سازی داخلی برای snapshot در هسته وجود دارد ولی به CLI/MCP متصل و نهایی نشده است. |
 | **فریم‌ورک‌های v1.0.0** | تحلیل AST/معنایی اختصاصی، نقاط ورود و قوانین معماری برای **React، Next.js، Vue.js، Nuxt، NestJS و Angular** | **پیاده‌سازی نشده ❌ (فقط تشخیص وجود)** | فعلاً فایل‌های `.vue` پارس نمی‌شوند و قوانین تخصصی مثل مرز `"use client"`/`"use server"` در Next.js یا گراف DI در NestJS/Angular وجود ندارد. |
-| **ابزارهای جانبی و انتشار** | پکیج‌های npm (`@archweave/*`) و **ArchWeave Studio** (رابط گرافیکی) | **آماده انتشار / پیاده‌سازی‌نشده** | متادیتای npm و README هر ۵ پکیج `@archweave/*` آماده شده و در انتظار لاگین/سازمان npm برای انتشار است؛ رابط گرافیکی کامل Studio هنوز پیاده‌سازی نشده ❌. |
+| **ابزارهای جانبی و انتشار** | پکیج‌های npm ([`@archweave`](https://www.npmjs.com/org/archweave)) و **ArchWeave Studio** (رابط گرافیکی) | **منتشرشده در npm (`0.1.0`) / Studio پیاده‌سازی‌نشده** | هر ۵ پکیج پیش‌نمایش `@archweave/*` در نسخه `0.1.0` روی npm منتشر شده‌اند؛ رابط گرافیکی کامل Studio هنوز پیاده‌سازی نشده ❌. |
 
 ---
 
 ## شروع سریع و تست روی پروژه
 
-### روش الف: استفاده از طریق npm (`npx` یا نصب سراسری — پس از انتشار در npm)
+### روش الف: استفاده از طریق npm (`npx` یا نصب سراسری)
+
+نیازمند **Node.js** نسخه `22` یا بالاتر:
 
 </div>
 
@@ -270,8 +273,10 @@ node $ARCHWEAVE graph $TARGET --output reports/graph.json --html reports/graph.h
 </div>
 
 ```bash
-# از طریق npm (پس از انتشار)
+# از طریق پکیج منتشرشده روی npm
 codex mcp add archweave -- npx -y @archweave/cli mcp serve "/absolute/path/to/workspace"
+# یا مستقیم با پکیج @archweave/mcp:
+codex mcp add archweave -- npx -y @archweave/mcp "/absolute/path/to/workspace"
 
 # یا از بیلد محلی سورس (پس از pnpm build)
 codex mcp add archweave -- node "/absolute/path/to/ArchWeave/packages/cli/dist/index.js" mcp serve "/absolute/path/to/workspace"
@@ -290,15 +295,15 @@ codex mcp list
 
 ---
 
-## پکیج‌های مونوریپو
+## پکیج‌های مونوریپو (`npm`: [`@archweave`](https://www.npmjs.com/org/archweave))
 
-| پکیج | مسیر | نقش |
-| --- | --- | --- |
-| `@archweave/core` | [packages/core](packages/core) | هسته کشف، گراف، موتور قوانین، Baseline، کانتکست، تغییرات گیت، `AnalysisSession` و کش پایدار (مستقل از CLI و آداپترها) |
-| `@archweave/language-adapters` | [packages/language-adapters](packages/language-adapters) | آداپترهای JS/TS و رجیستری پیش‌فرض آداپترها |
-| `@archweave/framework-adapters` | [packages/framework-adapters](packages/framework-adapters) | تشخیص فریم‌ورک‌ها و قرارداد ثبت قوانین |
-| `@archweave/cli` | [packages/cli](packages/cli) | رابط خط فرمان و خروجی‌های متنی / JSON |
-| `@archweave/mcp` | [packages/mcp](packages/mcp) | سرور فقط‌خواندنی MCP روی `stdio` با برش محدود و پنهان‌سازی مسیرهای حساس |
+| پکیج | مسیر | لینک npm | نقش |
+| --- | --- | --- | --- |
+| `@archweave/core` | [packages/core](packages/core) | [npm](https://www.npmjs.com/package/@archweave/core) | هسته کشف، گراف، موتور قوانین، Baseline، کانتکست، تغییرات گیت، `AnalysisSession`، کش پایدار و خروجی گراف HTML (مستقل از CLI و آداپترها) |
+| `@archweave/language-adapters` | [packages/language-adapters](packages/language-adapters) | [npm](https://www.npmjs.com/package/@archweave/language-adapters) | آداپترهای JS/TS و رجیستری پیش‌فرض آداپترها |
+| `@archweave/framework-adapters` | [packages/framework-adapters](packages/framework-adapters) | [npm](https://www.npmjs.com/package/@archweave/framework-adapters) | تشخیص فریم‌ورک‌ها (Detection-only) و قرارداد ثبت قوانین |
+| `@archweave/cli` | [packages/cli](packages/cli) | [npm](https://www.npmjs.com/package/@archweave/cli) | رابط خط فرمان (`archweave`) و خروجی‌های متنی / JSON / HTML |
+| `@archweave/mcp` | [packages/mcp](packages/mcp) | [npm](https://www.npmjs.com/package/@archweave/mcp) | سرور فقط‌خواندنی MCP روی `stdio` (`archweave-mcp`) با برش محدود و پنهان‌سازی مسیرهای حساس |
 
 ---
 

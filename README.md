@@ -8,6 +8,7 @@
     <a href="README.md"><strong>English</strong></a> &nbsp;·&nbsp; <a href="README.fa.md"><strong>فارسی (Persian)</strong></a>
   </p>
   <p>
+    <a href="https://www.npmjs.com/org/archweave"><img src="https://img.shields.io/npm/v/@archweave/cli?style=flat-square&label=npm&color=cb3837" alt="npm @archweave/cli" /></a>
     <img src="https://img.shields.io/badge/status-active%20preview-indigo?style=flat-square" alt="Status: Active Preview" />
     <img src="https://img.shields.io/badge/node-%3E%3D22-teal?style=flat-square" alt="Node >= 22" />
     <img src="https://img.shields.io/badge/typescript-~5.9.2-blue?style=flat-square" alt="TypeScript ~5.9.2" />
@@ -63,16 +64,18 @@ Every capability below explicitly distinguishes what is usable today from what r
 | **Phase 4.4 — Persistent Cache & Indexing** | `.archweave/cache/` (`metadata.json` + up to 5 retained `generations/*.json`), symlink containment, atomic lock-coordinated writes, `index` / `cache` CLI commands, MCP `get_index_status` & `get_cache_status` | **Implemented (Preview)** | Uses the `recompute-semantic-and-architecture` trust model: verified pre-semantic discovery/workspace/compiler-config/input records reuse across processes; semantic & rule checks recompute from live disk. **Phase 4 is NOT complete.** |
 | **Phase 4 Remaining** | Cross-process semantic/graph caching, `snapshot` / `drift` CLI & MCP workflows, live `watch` mode, staged/historical Git AST analysis | **Not Implemented** | Internal paginated snapshot storage prototype exists in `@archweave/core`, not exposed as CLI/MCP commands yet. |
 | **v1.0.0 Framework Gate** | Dedicated analyzers, entrypoints, enriched graph edges, and rules for **React, Next.js, Vue.js, Nuxt, NestJS, Angular** | **Not Implemented (Detection Only)** | Currently only detects frameworks and exposes adapter contracts. `.vue` SFC parsing, Next.js `"use client"`/`"use server"` boundaries, and NestJS/Angular DI graphs are not built yet. |
-| **Distribution & UI** | npm packages (`@archweave/*`) & **ArchWeave Studio** visual UI | **Pending Publish / Planned** | All 5 `@archweave/*` packages include npm metadata & package READMEs (`publishConfig.access = public`); npm registry publish pending account auth/org setup, and Studio remains planned. |
+| **Distribution & UI** | Published npm packages ([`@archweave`](https://www.npmjs.com/org/archweave)) & **ArchWeave Studio** visual UI | **npm Published (`0.1.0`) / Studio Planned** | All 5 `@archweave/*` preview packages are published at `v0.1.0` on npm; Studio remains planned. |
 
 ---
 
 ## Quick Start
 
-### Option A: Use via npm (`npx` or Global Install — once published to npm)
+### Option A: Use via npm (`npx` or Global Install)
+
+Requires **Node.js** `>= 22`.
 
 ```bash
-# Run without global installation
+# Run directly without global installation
 npx @archweave/cli doctor /path/to/your-project
 npx @archweave/cli check /path/to/your-project
 npx @archweave/cli graph /path/to/your-project --html
@@ -248,8 +251,10 @@ See [docs/SECURITY.md](docs/SECURITY.md) and [docs/adr/0006-persistent-analysis-
 Register ArchWeave with Codex CLI (via npm or local build):
 
 ```bash
-# Via npm (once published)
+# Via published npm CLI or standalone MCP package
 codex mcp add archweave -- npx -y @archweave/cli mcp serve "/absolute/path/to/workspace"
+# Or directly via @archweave/mcp:
+codex mcp add archweave -- npx -y @archweave/mcp "/absolute/path/to/workspace"
 
 # Or from local source build (after pnpm build)
 codex mcp add archweave -- node "/absolute/path/to/ArchWeave/packages/cli/dist/index.js" mcp serve "/absolute/path/to/workspace"
@@ -267,15 +272,15 @@ Payload-heavy tools support `detail: "compact" | "standard" | "detailed"` (defau
 
 ---
 
-## Monorepo Packages
+## Monorepo Packages (`npm`: [`@archweave`](https://www.npmjs.com/org/archweave))
 
-| Package | Path | Role |
-| --- | --- | --- |
-| `@archweave/core` | [packages/core](packages/core) | Discovery, graph engine, rule engine, baselines, context, Git selection, `AnalysisSession`, persistent cache (strictly independent of CLI & adapters) |
-| `@archweave/language-adapters` | [packages/language-adapters](packages/language-adapters) | Built-in JS/TS and framework adapter registry composition |
-| `@archweave/framework-adapters` | [packages/framework-adapters](packages/framework-adapters) | Framework detection signatures & adapter rule contracts |
-| `@archweave/cli` | [packages/cli](packages/cli) | Commander CLI entrypoint & `--json` / human formatters |
-| `@archweave/mcp` | [packages/mcp](packages/mcp) | Read-only stdio MCP server with bounded projections & sensitive-path redaction |
+| Package | Path | npm | Role |
+| --- | --- | --- | --- |
+| `@archweave/core` | [packages/core](packages/core) | [npm](https://www.npmjs.com/package/@archweave/core) | Discovery, graph engine, rule engine, baselines, context, Git selection, `AnalysisSession`, persistent cache, offline HTML graph export (strictly independent of CLI & adapters) |
+| `@archweave/language-adapters` | [packages/language-adapters](packages/language-adapters) | [npm](https://www.npmjs.com/package/@archweave/language-adapters) | Built-in JS/TS and framework adapter registry composition |
+| `@archweave/framework-adapters` | [packages/framework-adapters](packages/framework-adapters) | [npm](https://www.npmjs.com/package/@archweave/framework-adapters) | Detection-only framework signatures & adapter rule contracts |
+| `@archweave/cli` | [packages/cli](packages/cli) | [npm](https://www.npmjs.com/package/@archweave/cli) | Commander CLI entrypoint (`archweave`) & `--json` / human / HTML formatters |
+| `@archweave/mcp` | [packages/mcp](packages/mcp) | [npm](https://www.npmjs.com/package/@archweave/mcp) | Read-only stdio MCP server (`archweave-mcp`) with bounded projections & sensitive-path redaction |
 
 ---
 
