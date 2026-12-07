@@ -63,27 +63,33 @@ Every capability below explicitly distinguishes what is usable today from what r
 | **Phase 4.4 — Persistent Cache & Indexing** | `.archweave/cache/` (`metadata.json` + up to 5 retained `generations/*.json`), symlink containment, atomic lock-coordinated writes, `index` / `cache` CLI commands, MCP `get_index_status` & `get_cache_status` | **Implemented (Preview)** | Uses the `recompute-semantic-and-architecture` trust model: verified pre-semantic discovery/workspace/compiler-config/input records reuse across processes; semantic & rule checks recompute from live disk. **Phase 4 is NOT complete.** |
 | **Phase 4 Remaining** | Cross-process semantic/graph caching, `snapshot` / `drift` CLI & MCP workflows, live `watch` mode, staged/historical Git AST analysis | **Not Implemented** | Internal paginated snapshot storage prototype exists in `@archweave/core`, not exposed as CLI/MCP commands yet. |
 | **v1.0.0 Framework Gate** | Dedicated analyzers, entrypoints, enriched graph edges, and rules for **React, Next.js, Vue.js, Nuxt, NestJS, Angular** | **Not Implemented (Detection Only)** | Currently only detects frameworks and exposes adapter contracts. `.vue` SFC parsing, Next.js `"use client"`/`"use server"` boundaries, and NestJS/Angular DI graphs are not built yet. |
-| **Distribution & UI** | Published npm packages & **ArchWeave Studio** visual UI | **Not Implemented** | Package names (`@archweave/*`) are provisional within this monorepo; Studio remains planned. |
+| **Distribution & UI** | npm packages (`@archweave/*`) & **ArchWeave Studio** visual UI | **Pending Publish / Planned** | All 5 `@archweave/*` packages include npm metadata & package READMEs (`publishConfig.access = public`); npm registry publish pending account auth/org setup, and Studio remains planned. |
 
 ---
 
 ## Quick Start
 
-### Prerequisites
+### Option A: Use via npm (`npx` or Global Install — once published to npm)
+
+```bash
+# Run without global installation
+npx @archweave/cli doctor /path/to/your-project
+npx @archweave/cli check /path/to/your-project
+npx @archweave/cli graph /path/to/your-project --html
+
+# Or install globally
+npm install -g @archweave/cli
+archweave --help
+```
+
+### Option B: Build ArchWeave Locally from Source
 
 - **Node.js** `>= 22`
 - **pnpm** `10.15.1`
 
-### Build ArchWeave Locally
-
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
-```
-
-### Verify ArchWeave on Its Own Monorepo (Dogfooding)
-
-```bash
 node packages/cli/dist/index.js check
 ```
 
@@ -239,9 +245,13 @@ See [docs/SECURITY.md](docs/SECURITY.md) and [docs/adr/0006-persistent-analysis-
 
 ## MCP Server & Agent Integration
 
-Register ArchWeave with Codex CLI (after `pnpm build`):
+Register ArchWeave with Codex CLI (via npm or local build):
 
 ```bash
+# Via npm (once published)
+codex mcp add archweave -- npx -y @archweave/cli mcp serve "/absolute/path/to/workspace"
+
+# Or from local source build (after pnpm build)
 codex mcp add archweave -- node "/absolute/path/to/ArchWeave/packages/cli/dist/index.js" mcp serve "/absolute/path/to/workspace"
 codex mcp list
 ```

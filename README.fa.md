@@ -64,32 +64,39 @@
 | **فاز ۴.۴ — کش پایدار بین‌پردازشی و ایندکس** | ذخیره‌سازی نسخه‌دار `.archweave/cache/` (`metadata.json` و حداکثر ۵ نسل در `generations/`)، قفل هماهنگ همزمان، دستورات CLI (`index`, `index rebuild`, `index status`, `cache status`, `cache clear`) و ابزارهای MCP (`get_index_status`, `get_cache_status`) | **پیاده‌سازی‌شده در پیش‌نمایش ۴.۴** | با مدل امنیتی `recompute-semantic-and-architecture`: کشف فایل، ساختار ورک‌اسپیس، نگاشت `tsconfig` و هش ورودی‌ها پس از راستی‌آزمایی بین پردازش‌ها دوباره استفاده می‌شوند، اما تحلیل معنایی و قوانین دوباره اجرا می‌گردند. **فاز ۴ هنوز تمام نشده است.** |
 | **بخش‌های باقی‌مانده فاز ۴** | کش پایدار نتایج معنایی/گراف بین پردازش‌ها، دستورات `snapshot` و `drift` در CLI/MCP، حالت `watch` زنده و تحلیل تاریخی گیت | **پیاده‌سازی نشده ❌** | یک پیش‌نمونه ذخیره‌سازی داخلی برای snapshot در هسته وجود دارد ولی به CLI/MCP متصل و نهایی نشده است. |
 | **فریم‌ورک‌های v1.0.0** | تحلیل AST/معنایی اختصاصی، نقاط ورود و قوانین معماری برای **React، Next.js، Vue.js، Nuxt، NestJS و Angular** | **پیاده‌سازی نشده ❌ (فقط تشخیص وجود)** | فعلاً فایل‌های `.vue` پارس نمی‌شوند و قوانین تخصصی مثل مرز `"use client"`/`"use server"` در Next.js یا گراف DI در NestJS/Angular وجود ندارد. |
-| **ابزارهای جانبی و انتشار** | **ArchWeave Studio** (رابط گرافیکی) و انتشار پکیج‌های عمومی در `npm` | **پیاده‌سازی نشده ❌** | پکیج‌های `@archweave/*` فعلاً فقط داخلی و آزمایشی درون مونوریپو هستند. |
+| **ابزارهای جانبی و انتشار** | پکیج‌های npm (`@archweave/*`) و **ArchWeave Studio** (رابط گرافیکی) | **آماده انتشار / پیاده‌سازی‌نشده** | متادیتای npm و README هر ۵ پکیج `@archweave/*` آماده شده و در انتظار لاگین/سازمان npm برای انتشار است؛ رابط گرافیکی کامل Studio هنوز پیاده‌سازی نشده ❌. |
 
 ---
 
 ## شروع سریع و تست روی پروژه
 
-### پیش‌نیازها
+### روش الف: استفاده از طریق npm (`npx` یا نصب سراسری — پس از انتشار در npm)
+
+</div>
+
+```bash
+# اجرا بدون نیاز به نصب سراسری
+npx @archweave/cli doctor /path/to/your-project
+npx @archweave/cli check /path/to/your-project
+npx @archweave/cli graph /path/to/your-project --html
+
+# یا نصب سراسری
+npm install -g @archweave/cli
+archweave --help
+```
+
+<div dir="rtl">
+
+### روش ب: بیلد محلی از سورس مخزن
+
 - **Node.js** نسخه `22` یا بالاتر
 - **pnpm** نسخه `10.15.1`
-
-### بیلد محلی مخزن
 
 </div>
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
-```
-
-<div dir="rtl">
-
-### تست خود ArchWeave روی مونوریپوی خودش
-
-</div>
-
-```bash
 node packages/cli/dist/index.js check
 ```
 
@@ -258,11 +265,15 @@ node $ARCHWEAVE graph $TARGET --output reports/graph.json --html reports/graph.h
 
 ## سرور MCP و کار با ایجنت‌های کدنویسی
 
-نمونه ثبت سرور محلی در Codex CLI (پس از `pnpm build`):
+نمونه ثبت سرور در Codex CLI (از طریق npm یا بیلد محلی):
 
 </div>
 
 ```bash
+# از طریق npm (پس از انتشار)
+codex mcp add archweave -- npx -y @archweave/cli mcp serve "/absolute/path/to/workspace"
+
+# یا از بیلد محلی سورس (پس از pnpm build)
 codex mcp add archweave -- node "/absolute/path/to/ArchWeave/packages/cli/dist/index.js" mcp serve "/absolute/path/to/workspace"
 codex mcp list
 ```

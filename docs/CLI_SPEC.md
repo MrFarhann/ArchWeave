@@ -1,6 +1,6 @@
 # CLI specification
 
-The CLI calls shared `@archweave/core` services (`AnalysisSession`, persistent cache storage/verification, and workspace checks) without duplicating analysis logic. After `pnpm build`, invoke `node packages/cli/dist/index.js <command>` or `--help`.
+The CLI calls shared `@archweave/core` services (`AnalysisSession`, persistent cache storage/verification, and workspace checks) without duplicating analysis logic. Invoke via `npx @archweave/cli <command>` (or global `archweave <command>` once published/linked) or from a local source build after `pnpm build` with `node packages/cli/dist/index.js <command>` or `--help`.
 
 Analysis-backed CLI commands (`index`, `index rebuild`, `scan`, `graph`, `check`, `context`, `impact`, `search`, `dependencies`, `dependents`, and `mcp serve`) use `AnalysisSession` with `.archweave/cache/` enabled under the untrusted-cache trust model (`recompute-semantic-and-architecture`): independently verified discovery, workspace layout, compiler-config mappings, and input fingerprints can be reused across processes, while semantic analysis, dependency graphs, and architecture rule evaluations are recomputed from live source files.
 

@@ -1,6 +1,30 @@
 {
   "name": "@archweave/language-adapters",
   "version": "0.1.0",
+  "description": "Built-in JavaScript and TypeScript detection adapters for @archweave/core.",
+  "license": "MIT",
+  "author": "Farhan",
+  "homepage": "https://github.com/MrFarhann/ArchWeave#readme",
+  "bugs": {
+    "url": "https://github.com/MrFarhann/ArchWeave/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MrFarhann/ArchWeave.git",
+    "directory": "packages/language-adapters"
+  },
+  "keywords": [
+    "archweave",
+    "javascript",
+    "typescript",
+    "adapters"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -9,7 +33,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

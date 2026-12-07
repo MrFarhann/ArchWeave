@@ -8,15 +8,21 @@ The server exposes **21 read-only inspection/analysis tools** (`--tool-profile a
 
 **Internal cache writes documented**: While all 21 MCP tools carry `readOnlyHint: true` and do not mutate project source files, configuration, or baselines, running analysis-backed tools (`get_project_overview`, `refresh_project`, `get_violations`, etc.) through `AnalysisSession` may publish or update validated generation records under `.archweave/cache/` (`metadata.json` and `generations/<generationId>.json`) with atomic lock-coordinated writes. Calling `get_index_status` or `get_cache_status` inspects `.archweave/cache/` passively without creating or mutating cache files.
 
-Start the stdio server after `pnpm build`:
+Start the stdio server via npm (`npx -y @archweave/mcp` / `npx -y @archweave/cli mcp serve`) or from a local build after `pnpm build`:
 
 ```bash
+# From local build
 node packages/cli/dist/index.js mcp serve <workspace> [--tool-profile all|core]
+
+# Or via published npm binary
+npx -y @archweave/mcp <workspace> [--tool-profile all|core]
 ```
 
 Protocol messages own `stdout`; errors use `stderr`. For Codex CLI registration:
 
 ```bash
+codex mcp add archweave -- npx -y @archweave/cli mcp serve "/absolute/path/to/workspace"
+# Or from local source build:
 codex mcp add archweave -- node "/absolute/path/to/ArchWeave/packages/cli/dist/index.js" mcp serve "/absolute/path/to/workspace"
 codex mcp list
 ```

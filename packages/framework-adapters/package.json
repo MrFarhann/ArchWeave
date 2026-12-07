@@ -1,6 +1,34 @@
 {
   "name": "@archweave/framework-adapters",
   "version": "0.1.0",
+  "description": "Detection-only React, Next.js, Vue.js, Nuxt, NestJS, and Angular adapter contracts for @archweave/core.",
+  "license": "MIT",
+  "author": "Farhan",
+  "homepage": "https://github.com/MrFarhann/ArchWeave#readme",
+  "bugs": {
+    "url": "https://github.com/MrFarhann/ArchWeave/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MrFarhann/ArchWeave.git",
+    "directory": "packages/framework-adapters"
+  },
+  "keywords": [
+    "archweave",
+    "framework-detection",
+    "react",
+    "nextjs",
+    "vue",
+    "nuxt",
+    "nestjs",
+    "angular"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -9,7 +37,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

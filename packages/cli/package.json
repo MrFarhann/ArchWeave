@@ -1,12 +1,42 @@
 {
   "name": "@archweave/cli",
   "version": "0.1.0",
+  "description": "CLI for ArchWeave: deterministic local architecture enforcement, baselines, dependency graphs (JSON/offline HTML), context packs, persistent index, and MCP server.",
+  "license": "MIT",
+  "author": "Farhan",
+  "homepage": "https://github.com/MrFarhann/ArchWeave#readme",
+  "bugs": {
+    "url": "https://github.com/MrFarhann/ArchWeave/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MrFarhann/ArchWeave.git",
+    "directory": "packages/cli"
+  },
+  "keywords": [
+    "archweave",
+    "architecture",
+    "cli",
+    "dependency-graph",
+    "monorepo",
+    "typescript",
+    "javascript",
+    "mcp",
+    "linter"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "archweave": "./dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

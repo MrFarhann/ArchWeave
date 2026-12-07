@@ -1,6 +1,34 @@
 {
   "name": "@archweave/core",
   "version": "0.1.0",
+  "description": "Deterministic local-first static/semantic architecture analyzer, dependency graph engine, rule evaluator, persistent cache, and context engine for JS/TS workspaces.",
+  "license": "MIT",
+  "author": "Farhan",
+  "homepage": "https://github.com/MrFarhann/ArchWeave#readme",
+  "bugs": {
+    "url": "https://github.com/MrFarhann/ArchWeave/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MrFarhann/ArchWeave.git",
+    "directory": "packages/core"
+  },
+  "keywords": [
+    "archweave",
+    "architecture",
+    "static-analysis",
+    "dependency-graph",
+    "typescript",
+    "monorepo",
+    "lint",
+    "mcp"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -9,7 +37,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

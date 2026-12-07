@@ -1,6 +1,33 @@
 {
   "name": "@archweave/mcp",
   "version": "0.1.0",
+  "description": "Read-only stdio MCP server for ArchWeave architecture analysis, context packs, impact inspection, and Git change validation.",
+  "license": "MIT",
+  "author": "Farhan",
+  "homepage": "https://github.com/MrFarhann/ArchWeave#readme",
+  "bugs": {
+    "url": "https://github.com/MrFarhann/ArchWeave/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MrFarhann/ArchWeave.git",
+    "directory": "packages/mcp"
+  },
+  "keywords": [
+    "archweave",
+    "mcp",
+    "model-context-protocol",
+    "architecture",
+    "ai-agents",
+    "typescript",
+    "dependency-graph"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "archweave-mcp": "./dist/stdio.js"
@@ -12,7 +39,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
